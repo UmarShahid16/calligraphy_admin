@@ -57,7 +57,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
                         aria-expanded={showNotifications}
                         className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d9d0bf] hover:bg-[#eae4d8] sm:h-10 sm:w-10"
                     >
-                        <Bell size={17} className="text-[#777064]" />
+                        <Bell size={17} className="cursor-pointer text-[#777064]" />
                     </button>
 
                     {showNotifications && (
@@ -93,7 +93,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
                         type="button"
                         onClick={toggleProfile}
                         aria-expanded={showProfile}
-                        className="flex items-center gap-2 text-left sm:gap-3"
+                        className="cursor-pointer flex items-center gap-2 text-left sm:gap-3"
                     >
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#171713] text-sm text-[#c3a16b] sm:h-10 sm:w-10">
                             A

@@ -429,8 +429,15 @@ export default function OrdersPage() {
                         </div>
                     </div>
                     <button
-                        onClick={() => setPaymentFilter("Bank Transfer")}
-                        className="text-left text-xs font-medium text-[#a17c45] hover:underline sm:text-right"
+                        onClick={() => {
+                            setPaymentFilter("Bank Transfer");
+
+                            document.getElementById("orders-table")?.scrollIntoView({
+                                behavior: "smooth",
+                                block: "start",
+                            });
+                        }}
+                        className="cursor-pointer text-left text-xs font-medium text-[#a17c45] hover:underline sm:text-right"
                     >
                         View bank transfers →
                     </button>
@@ -438,7 +445,7 @@ export default function OrdersPage() {
             )}
 
             {/* ORDERS TABLE */}
-            <div className="border border-[#e5dfd3] bg-white">
+            <div id="orders-table" className="scroll-mt-6 border border-[#e5dfd3] bg-white">
 
                 {/* TABLE HEADER */}
                 <div className="flex flex-col justify-between gap-5 border-b border-[#e5dfd3] p-5 lg:flex-row lg:items-center">
@@ -576,7 +583,7 @@ export default function OrdersPage() {
                                     <td className="px-5 py-5">
                                         <button
                                             onClick={() => setSelectedOrder(order)}
-                                            className="flex items-center gap-2 text-xs text-[#a17c45] transition hover:text-[#171713]"
+                                            className="cursor-pointer flex items-center gap-2 text-xs text-[#a17c45] transition hover:text-[#171713]"
                                         >
                                             <Eye size={15} />
                                             View
@@ -888,7 +895,7 @@ export default function OrdersPage() {
                 </div>
             )}
 
-                        {confirmation && (
+            {confirmation && (
                 <div
                     className="fixed inset-0 z-[200] flex items-center justify-center bg-[#171713]/70 px-4 backdrop-blur-sm"
                     onClick={() => setConfirmation(null)}
@@ -898,11 +905,10 @@ export default function OrdersPage() {
                         className="w-full max-w-md animate-in fade-in zoom-in-95 duration-200 border border-[#c3a16b]/40 bg-[#f5f1e8] p-7 shadow-2xl sm:p-9"
                     >
                         {/* ICON */}
-                        <div className={`flex h-14 w-14 items-center justify-center border ${
-                            confirmation.danger
-                                ? "border-red-200 bg-red-50 text-red-600"
-                                : "border-[#c3a16b]/40 bg-[#eee8dc] text-[#a17c45]"
-                        }`}>
+                        <div className={`flex h-14 w-14 items-center justify-center border ${confirmation.danger
+                            ? "border-red-200 bg-red-50 text-red-600"
+                            : "border-[#c3a16b]/40 bg-[#eee8dc] text-[#a17c45]"
+                            }`}>
                             {confirmation.danger ? (
                                 <X size={25} />
                             ) : (
@@ -942,11 +948,10 @@ export default function OrdersPage() {
                                     setConfirmation(null);
                                     action();
                                 }}
-                                className={`flex-1 px-4 py-4 text-[10px] uppercase tracking-[0.12em] text-white transition ${
-                                    confirmation.danger
-                                        ? "bg-red-700 hover:bg-red-800"
-                                        : "bg-[#171713] hover:bg-[#a17c45]"
-                                }`}
+                                className={`flex-1 px-4 py-4 text-[10px] uppercase tracking-[0.12em] text-white transition ${confirmation.danger
+                                    ? "bg-red-700 hover:bg-red-800"
+                                    : "bg-[#171713] hover:bg-[#a17c45]"
+                                    }`}
                             >
                                 {confirmation.confirmText}
                             </button>

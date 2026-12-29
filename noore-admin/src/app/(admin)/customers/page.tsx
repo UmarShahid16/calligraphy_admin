@@ -427,7 +427,7 @@ export default function CustomersPage() {
                                         <td className="px-5 py-5">
                                             <button
                                                 onClick={() => setSelectedCustomer(customer)}
-                                                className="flex items-center gap-2 text-xs text-[#a17c45] transition hover:text-[#171713]"
+                                                className="cursor-pointer flex items-center gap-2 text-xs text-[#a17c45] transition hover:text-[#171713]"
                                             >
                                                 <Eye size={15} />
                                                 View

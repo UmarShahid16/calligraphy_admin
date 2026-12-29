@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
     Plus,
     Search,
@@ -12,6 +12,7 @@ import {
     Eye,
     ImagePlus,
     Filter,
+    CheckCircle2,
 } from "lucide-react";
 
 type ProductStatus = "Active" | "Draft" | "Out of Stock";
@@ -139,6 +140,24 @@ export default function ProductsPage() {
     const [form, setForm] = useState<Omit<Product, "id">>(emptyProduct);
     const [formError, setFormError] = useState("");
 
+    const [confirmation, setConfirmation] = useState<{
+        title: string;
+        message: string;
+        confirmText: string;
+        onConfirm: () => void;
+    } | null>(null);
+    const [successMessage, setSuccessMessage] = useState("");
+
+    useEffect(() => {
+        if (!successMessage) return;
+
+        const timeoutId = window.setTimeout(() => {
+            setSuccessMessage("");
+        }, 5000);
+
+        return () => window.clearTimeout(timeoutId);
+    }, [successMessage]);
+
     const filteredProducts = useMemo(() => {
         return products.filter((product) => {
             const matchesSearch =
@@ -242,15 +261,17 @@ export default function ProductsPage() {
     };
 
     const handleDelete = (product: Product) => {
-        const confirmed = window.confirm(
-            `Are you sure you want to delete "${product.name}"?`
-        );
-
-        if (!confirmed) return;
-
-        setProducts((prev) =>
-            prev.filter((item) => item.id !== product.id)
-        );
+        setConfirmation({
+            title: "Delete Product?",
+            message: `Are you sure you want to permanently delete "${product.name}"? This action cannot be undone.`,
+            confirmText: "Yes, Delete Product",
+            onConfirm: () => {
+                setProducts((prev) =>
+                    prev.filter((item) => item.id !== product.id)
+                );
+                setSuccessMessage(`"${product.name}" deleted successfully.`);
+            },
+        });
     };
 
     const updateField = <K extends keyof Omit<Product, "id">>(
@@ -512,7 +533,7 @@ export default function ProductsPage() {
                                             <button
                                                 onClick={() => openEditModal(product)}
                                                 title="Edit product"
-                                                className="text-[#a17c45] transition hover:text-[#171713]"
+                                                className="cursor-pointer text-[#a17c45] transition hover:text-[#171713]"
                                             >
                                                 <Pencil size={16} />
                                             </button>
@@ -520,7 +541,7 @@ export default function ProductsPage() {
                                             <button
                                                 onClick={() => handleDelete(product)}
                                                 title="Delete product"
-                                                className="text-red-500 transition hover:text-red-700"
+                                                className="cursor-pointer text-red-500 transition hover:text-red-700"
                                             >
                                                 <Trash2 size={16} />
                                             </button>
@@ -823,6 +844,92 @@ export default function ProductsPage() {
 
                         </form>
 
+                    </div>
+                </div>
+            )}
+
+            {/* PRODUCT DELETE SUCCESS TOAST */}
+            {successMessage && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="fixed left-1/2 top-24 z-[300] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-start gap-3 border border-green-200 bg-white p-4 shadow-2xl animate-in slide-in-from-top-3 fade-in duration-200"
+                >
+                    <CheckCircle2 size={22} className="mt-0.5 shrink-0 text-green-600" />
+                    <div className="min-w-0 flex-1">
+                        <p className=" text-sm font-semibold text-[#171713]">
+                            Product Deleted
+                        </p>
+                        <p className="mt-1 text-xs leading-5 text-[#777064]">
+                            {successMessage}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setSuccessMessage("")}
+                        aria-label="Dismiss notification"
+                        className="text-[#999080] transition hover:text-[#171713]"
+                    >
+                        <X size={17} />
+                    </button>
+                </div>
+            )}
+
+            {/* CUSTOM DELETE CONFIRMATION MODAL */}
+            {confirmation && (
+                <div
+                    className="fixed inset-0 z-[200] flex items-center justify-center bg-[#171713]/70 px-4 backdrop-blur-sm"
+                    onClick={() => setConfirmation(null)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="delete-product-title"
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-md border border-[#c3a16b]/40 bg-[#f5f1e8] p-7 shadow-2xl sm:p-9"
+                    >
+                        <div className="flex h-14 w-14 items-center justify-center border border-red-200 bg-red-50 text-red-600">
+                            <Trash2 size={24} />
+                        </div>
+
+                        <p className="mt-7 text-[9px] uppercase tracking-[0.3em] text-[#a17c45]">
+                            NOORÉ INVENTORY MANAGEMENT
+                        </p>
+
+                        <h3
+                            id="delete-product-title"
+                            className="mt-3 font-serif text-3xl text-[#171713]"
+                        >
+                            {confirmation.title}
+                        </h3>
+
+                        <p className="mt-4 text-sm leading-7 text-[#777064]">
+                            {confirmation.message}
+                        </p>
+
+                        <div className="my-7 h-px bg-[#d9d0bf]" />
+
+                        <div className="flex flex-col-reverse gap-3 sm:flex-row">
+                            <button
+                                type="button"
+                                onClick={() => setConfirmation(null)}
+                                className="flex-1 border border-[#d9d0bf] px-4 py-4 text-[10px] uppercase tracking-[0.15em] text-[#777064] transition hover:bg-[#eae4d8]"
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const action = confirmation.onConfirm;
+                                    setConfirmation(null);
+                                    action();
+                                }}
+                                className="flex-1 bg-red-700 px-4 py-4 text-[10px] uppercase tracking-[0.12em] text-white transition hover:bg-red-800"
+                            >
+                                {confirmation.confirmText}
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

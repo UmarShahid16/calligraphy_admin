@@ -57,7 +57,7 @@ export default function SettingsPage() {
     });
 
     const tabs = [
-        { id: "store", label: "Store Information", icon: Store },
+        { id: "store", label: "Store Information", icon: Store,},
         { id: "profile", label: "Admin Profile", icon: User },
         { id: "shipping", label: "Shipping", icon: Truck },
         { id: "notifications", label: "Notifications", icon: Bell },
@@ -122,7 +122,7 @@ export default function SettingsPage() {
 
                 <button
                     onClick={handleSave}
-                    className="flex items-center justify-center gap-3 bg-[#171713] px-6 py-4 text-[10px] uppercase tracking-[0.2em] text-white transition hover:bg-[#c3a16b] hover:text-[#171713]"
+                    className="cursor-pointer flex items-center justify-center gap-3 bg-[#171713] px-6 py-4 text-[10px] uppercase tracking-[0.2em] text-white transition hover:bg-[#c3a16b] hover:text-[#171713]"
                 >
                     <Save size={16} />
                     Save Changes
