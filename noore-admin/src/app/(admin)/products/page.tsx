@@ -26,6 +26,7 @@ interface Product {
     color: string;
     description: string;
     status: ProductStatus;
+    imageUrl?: string;
 }
 
 const initialProducts: Product[] = [
@@ -113,6 +114,7 @@ const emptyProduct: Omit<Product, "id"> = {
     color: "#29251d",
     description: "",
     status: "Active",
+    imageUrl: "",
 };
 
 function getStatusStyle(status: ProductStatus) {
@@ -259,6 +261,31 @@ export default function ProductsPage() {
             ...prev,
             [field]: value,
         }));
+    };
+
+    const handleImageChange = (
+        e: React.ChangeEvent<HTMLInputElement>
+    ) => {
+        const file = e.target.files?.[0];
+
+        if (!file) return;
+
+        if (!file.type.startsWith("image/")) {
+            setFormError("Please select a valid image file.");
+            e.target.value = "";
+            return;
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+            setFormError("Image size must be less than 5MB.");
+            e.target.value = "";
+            return;
+        }
+
+        const imageUrl = URL.createObjectURL(file);
+
+        updateField("imageUrl", imageUrl);
+        setFormError("");
     };
 
     return (
@@ -428,20 +455,25 @@ export default function ProductsPage() {
 
                                     <td className="px-5 py-4">
                                         <div className="flex items-center gap-4">
-                                            <div
-                                                className="flex h-14 w-12 shrink-0 items-center justify-center border border-[#c3a16b]/50"
-                                                style={{
-                                                    backgroundColor: product.color,
-                                                }}
-                                            >
-                                                <span
-                                                    dir="rtl"
-                                                    className="px-1 text-center font-serif text-sm text-[#d5b77e]"
+                                            {product.imageUrl ? (
+                                                <img
+                                                    src={product.imageUrl}
+                                                    alt={product.name}
+                                                    className="h-14 w-12 shrink-0 border border-[#c3a16b]/50 object-cover"
+                                                />
+                                            ) : (
+                                                <div
+                                                    className="flex h-14 w-12 shrink-0 items-center justify-center border border-[#c3a16b]/50"
+                                                    style={{ backgroundColor: product.color }}
                                                 >
-                                                    {product.artwork}
-                                                </span>
-                                            </div>
-
+                                                    <span
+                                                        dir="rtl"
+                                                        className="px-1 text-center font-serif text-sm text-[#d5b77e]"
+                                                    >
+                                                        {product.artwork}
+                                                    </span>
+                                                </div>
+                                            )}
                                             <div>
                                                 <p className="text-sm font-medium text-[#171713]">
                                                     {product.name}
@@ -659,6 +691,57 @@ export default function ProductsPage() {
                                     </div>
                                 </div>
 
+                                <div className="sm:col-span-2">
+                                    <label className="mb-2 block text-[10px] uppercase tracking-wider text-[#777064]">
+                                        Product Image
+                                    </label>
+
+                                    <div className="border border-dashed border-[#c3a16b] bg-white p-5">
+                                        <label className="flex cursor-pointer flex-col items-center justify-center gap-3 py-5">
+                                            <ImagePlus size={30} className="text-[#a17c45]" />
+
+                                            <span className="text-xs font-medium text-[#171713]">
+                                                Click to upload product image
+                                            </span>
+
+                                            <span className="text-[10px] text-[#999080]">
+                                                PNG, JPG, WEBP — Maximum 5MB
+                                            </span>
+
+                                            <input
+                                                type="file"
+                                                accept="image/png,image/jpeg,image/webp"
+                                                onChange={handleImageChange}
+                                                className="hidden"
+                                            />
+                                        </label>
+
+                                        {form.imageUrl && (
+                                            <div className="mt-4 border-t border-[#e5dfd3] pt-4">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <p className="text-[10px] uppercase tracking-wider text-[#777064]">
+                                                        Selected Image
+                                                    </p>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => updateField("imageUrl", "")}
+                                                        className="text-xs text-red-500 hover:text-red-700"
+                                                    >
+                                                        Remove Image
+                                                    </button>
+                                                </div>
+
+                                                <img
+                                                    src={form.imageUrl}
+                                                    alt="Product preview"
+                                                    className="mt-3 h-40 w-full object-contain bg-[#f5f1e8]"
+                                                />
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
                             </div>
 
                             <div>
@@ -692,22 +775,24 @@ export default function ProductsPage() {
                             </div>
 
                             {/* PREVIEW */}
-                            <div className="border border-[#d9d0bf] p-4">
-                                <p className="mb-3 text-[9px] uppercase tracking-[0.2em] text-[#777064]">
-                                    Artwork Preview
-                                </p>
-
-                                <div
-                                    className="flex h-32 items-center justify-center border border-[#c3a16b]/50"
-                                    style={{ backgroundColor: form.color }}
-                                >
+                            <div
+                                className="flex h-40 items-center justify-center overflow-hidden border border-[#c3a16b]/50"
+                                style={{ backgroundColor: form.color }}
+                            >
+                                {form.imageUrl ? (
+                                    <img
+                                        src={form.imageUrl}
+                                        alt="Artwork preview"
+                                        className="h-full w-full object-contain"
+                                    />
+                                ) : (
                                     <span
                                         dir="rtl"
                                         className="font-serif text-4xl text-[#d5b77e]"
                                     >
                                         {form.artwork || "نور"}
                                     </span>
-                                </div>
+                                )}
                             </div>
 
                             {formError && (

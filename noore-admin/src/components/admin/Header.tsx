@@ -1,13 +1,28 @@
 
 "use client";
 
-import { Bell, Menu } from "lucide-react";
+import { useState } from "react";
+import Link from "next/link";
+import { Bell, Menu, Settings, LogOut } from "lucide-react";
 
 interface HeaderProps {
     onMenuClick: () => void;
 }
 
 export default function Header({ onMenuClick }: HeaderProps) {
+    const [showNotifications, setShowNotifications] = useState(false);
+    const [showProfile, setShowProfile] = useState(false);
+
+    const toggleNotifications = () => {
+        setShowNotifications((prev) => !prev);
+        setShowProfile(false);
+    };
+
+    const toggleProfile = () => {
+        setShowProfile((prev) => !prev);
+        setShowNotifications(false);
+    };
+
     return (
         <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-[#e5dfd3] bg-[#f5f1e8] px-4 sm:px-6 lg:px-8">
 
@@ -32,30 +47,101 @@ export default function Header({ onMenuClick }: HeaderProps) {
             </div>
 
             <div className="flex items-center gap-3 sm:gap-6">
-                <button
-                    type="button"
-                    aria-label="Notifications"
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d9d0bf] hover:bg-[#eae4d8] sm:h-10 sm:w-10"
-                >
-                    <Bell size={17} className="text-[#777064]" />
-                </button>
 
-                <div className="flex items-center gap-2 border-l border-[#d9d0bf] pl-3 sm:gap-3 sm:pl-6">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#171713] text-sm text-[#c3a16b] sm:h-10 sm:w-10">
-                        A
-                    </div>
+                {/* NOTIFICATIONS */}
+                <div className="relative">
+                    <button
+                        type="button"
+                        onClick={toggleNotifications}
+                        aria-label="Notifications"
+                        aria-expanded={showNotifications}
+                        className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d9d0bf] hover:bg-[#eae4d8] sm:h-10 sm:w-10"
+                    >
+                        <Bell size={17} className="text-[#777064]" />
+                    </button>
 
-                    <div className="hidden sm:block">
-                        <p className="text-xs font-medium text-[#171713]">
-                            Administrator
-                        </p>
-                        <p className="mt-1 text-[10px] text-[#777064]">
-                            Store Manager
-                        </p>
-                    </div>
+                    {showNotifications && (
+                        <div className="absolute right-0 top-12 z-50 w-72 border border-[#e5dfd3] bg-[#fffdf8] shadow-xl sm:w-80">
+                            <div className="border-b border-[#e5dfd3] px-4 py-4">
+                                <h3 className="font-serif text-lg text-[#171713]">
+                                    Notifications
+                                </h3>
+                                <p className="mt-1 text-xs text-[#777064]">
+                                    Your latest store updates
+                                </p>
+                            </div>
+
+                            <div className="px-4 py-8 text-center">
+                                <Bell
+                                    size={24}
+                                    className="mx-auto text-[#a17c45]"
+                                />
+                                <p className="mt-3 text-sm text-[#171713]">
+                                    No new notifications
+                                </p>
+                                <p className="mt-1 text-xs text-[#777064]">
+                                    You are all caught up.
+                                </p>
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                {/* ADMIN PROFILE */}
+                <div className="relative border-l border-[#d9d0bf] pl-3 sm:pl-6">
+                    <button
+                        type="button"
+                        onClick={toggleProfile}
+                        aria-expanded={showProfile}
+                        className="flex items-center gap-2 text-left sm:gap-3"
+                    >
+                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#171713] text-sm text-[#c3a16b] sm:h-10 sm:w-10">
+                            A
+                        </div>
+
+                        <div className="hidden sm:block">
+                            <p className="text-xs font-medium text-[#171713]">
+                                Administrator
+                            </p>
+                            <p className="mt-1 text-[10px] text-[#777064]">
+                                Store Manager
+                            </p>
+                        </div>
+                    </button>
+
+                    {showProfile && (
+                        <div className="absolute right-0 top-14 z-50 w-52 border border-[#e5dfd3] bg-[#fffdf8] py-2 shadow-xl">
+
+                            <div className="border-b border-[#e5dfd3] px-4 py-3">
+                                <p className="text-sm font-medium text-[#171713]">
+                                    Administrator
+                                </p>
+                                <p className="mt-1 text-xs text-[#777064]">
+                                    Store Manager
+                                </p>
+                            </div>
+
+                            <Link
+                                href="/settings"
+                                onClick={() => setShowProfile(false)}
+                                className="flex items-center gap-3 px-4 py-3 text-sm text-[#777064] hover:bg-[#f5f1e8] hover:text-[#171713]"
+                            >
+                                <Settings size={16} />
+                                Account Settings
+                            </Link>
+
+                            <Link
+                                href="/login"
+                                onClick={() => setShowProfile(false)}
+                                className="flex items-center gap-3 px-4 py-3 text-sm text-red-700 hover:bg-red-50"
+                            >
+                                <LogOut size={16} />
+                                Logout
+                            </Link>
+                        </div>
+                    )}
                 </div>
             </div>
-
         </header>
     );
 }

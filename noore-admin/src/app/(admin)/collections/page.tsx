@@ -13,6 +13,7 @@ import {
     Star,
     Package,
     ArrowUpRight,
+    ImagePlus,
 } from "lucide-react";
 
 type CollectionStatus = "Active" | "Draft";
@@ -27,6 +28,7 @@ interface Collection {
     productCount: number;
     status: CollectionStatus;
     featured: boolean;
+    imageUrl?: string;
 }
 
 const initialCollections: Collection[] = [
@@ -85,6 +87,7 @@ const emptyCollection: Omit<Collection, "id"> = {
     productCount: 0,
     status: "Active",
     featured: false,
+    imageUrl: "",
 };
 
 function slugify(value: string) {
@@ -161,6 +164,31 @@ export default function CollectionsPage() {
             ...prev,
             [field]: value,
         }));
+    };
+
+    const handleImageChange = (
+        e: React.ChangeEvent<HTMLInputElement>
+    ) => {
+        const file = e.target.files?.[0];
+
+        if (!file) return;
+
+        if (!file.type.startsWith("image/")) {
+            setFormError("Please select a valid image file.");
+            e.target.value = "";
+            return;
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+            setFormError("Image size must be less than 5MB.");
+            e.target.value = "";
+            return;
+        }
+
+        const imageUrl = URL.createObjectURL(file);
+
+        updateField("imageUrl", imageUrl);
+        setFormError("");
     };
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -361,26 +389,37 @@ export default function CollectionsPage() {
                         >
 
                             {/* ARTWORK PREVIEW */}
+                            {/* COLLECTION COVER */}
                             <div
                                 className="relative flex h-52 items-center justify-center overflow-hidden"
-                                style={{
-                                    backgroundColor: collection.color,
-                                }}
+                                style={{ backgroundColor: collection.color }}
                             >
-                                <div className="absolute inset-5 border border-[#c3a16b]/30" />
+                                {collection.imageUrl ? (
+                                    <img
+                                        src={collection.imageUrl}
+                                        alt={collection.name}
+                                        className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                                    />
+                                ) : (
+                                    <>
+                                        <div className="absolute inset-5 border border-[#c3a16b]/30" />
 
-                                <div className="relative flex h-36 w-28 items-center justify-center border-[6px] border-[#a17c45] bg-[#e9dfca] p-2 shadow-xl transition duration-500 group-hover:scale-105">
-                                    <div className="flex h-full w-full items-center justify-center border border-[#a17c45]/40">
-                                        <span
-                                            dir="rtl"
-                                            className="px-1 text-center font-serif text-2xl text-[#72552f]"
-                                        >
-                                            {collection.artwork}
-                                        </span>
-                                    </div>
-                                </div>
+                                        <div className="relative flex h-36 w-28 items-center justify-center border-[6px] border-[#a17c45] bg-[#e9dfca] p-2 shadow-xl transition duration-500 group-hover:scale-105">
+                                            <div className="flex h-full w-full items-center justify-center border border-[#a17c45]/40">
+                                                <span
+                                                    dir="rtl"
+                                                    className="px-1 text-center font-serif text-2xl text-[#72552f]"
+                                                >
+                                                    {collection.artwork}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </>
+                                )}
 
-                                <span className="absolute bottom-7 left-7 text-[9px] tracking-[0.25em] text-white/50">
+                                <div className="absolute inset-0 bg-black/10" />
+
+                                <span className="absolute bottom-7 left-7 text-[9px] tracking-[0.25em] text-white/80">
                                     NOORÉ COLLECTION
                                 </span>
 
@@ -407,11 +446,10 @@ export default function CollectionsPage() {
                                     </div>
 
                                     <span
-                                        className={`shrink-0 px-3 py-2 text-[9px] ${
-                                            collection.status === "Active"
-                                                ? "bg-green-50 text-green-700"
-                                                : "bg-amber-50 text-amber-700"
-                                        }`}
+                                        className={`shrink-0 px-3 py-2 text-[9px] ${collection.status === "Active"
+                                            ? "bg-green-50 text-green-700"
+                                            : "bg-amber-50 text-amber-700"
+                                            }`}
                                     >
                                         {collection.status}
                                     </span>
@@ -636,6 +674,58 @@ export default function CollectionsPage() {
 
                             </div>
 
+                            {/* COLLECTION COVER IMAGE */}
+                            <div>
+                                <label className="mb-2 block text-[10px] uppercase tracking-wider text-[#777064]">
+                                    Collection Cover Image
+                                </label>
+
+                                <div className="border border-dashed border-[#c3a16b] bg-white p-5">
+                                    <label className="flex cursor-pointer flex-col items-center justify-center gap-3 py-5">
+                                        <ImagePlus size={30} className="text-[#a17c45]" />
+
+                                        <span className="text-xs font-medium text-[#171713]">
+                                            Click to upload cover image
+                                        </span>
+
+                                        <span className="text-[10px] text-[#999080]">
+                                            PNG, JPG, WEBP — Maximum 5MB
+                                        </span>
+
+                                        <input
+                                            type="file"
+                                            accept="image/png,image/jpeg,image/webp"
+                                            onChange={handleImageChange}
+                                            className="hidden"
+                                        />
+                                    </label>
+
+                                    {form.imageUrl && (
+                                        <div className="mt-4 border-t border-[#e5dfd3] pt-4">
+                                            <div className="flex items-center justify-between">
+                                                <p className="text-[10px] uppercase tracking-wider text-[#777064]">
+                                                    Selected Cover
+                                                </p>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateField("imageUrl", "")}
+                                                    className="text-xs text-red-500 hover:text-red-700"
+                                                >
+                                                    Remove Image
+                                                </button>
+                                            </div>
+
+                                            <img
+                                                src={form.imageUrl}
+                                                alt="Collection cover preview"
+                                                className="mt-3 h-44 w-full object-cover"
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
                             <label className="flex cursor-pointer items-center gap-3 border border-[#d9d0bf] bg-white p-4">
                                 <input
                                     type="checkbox"
@@ -645,7 +735,6 @@ export default function CollectionsPage() {
                                     }
                                     className="h-4 w-4 accent-[#a17c45]"
                                 />
-
                                 <div>
                                     <p className="text-sm text-[#171713]">
                                         Featured Collection
@@ -663,15 +752,23 @@ export default function CollectionsPage() {
                                 </p>
 
                                 <div
-                                    className="flex h-32 items-center justify-center border border-[#c3a16b]/40"
+                                    className="flex h-40 items-center justify-center overflow-hidden border border-[#c3a16b]/40"
                                     style={{ backgroundColor: form.color }}
                                 >
-                                    <span
-                                        dir="rtl"
-                                        className="font-serif text-4xl text-[#d5b77e]"
-                                    >
-                                        {form.artwork || "نور"}
-                                    </span>
+                                    {form.imageUrl ? (
+                                        <img
+                                            src={form.imageUrl}
+                                            alt="Collection preview"
+                                            className="h-full w-full object-cover"
+                                        />
+                                    ) : (
+                                        <span
+                                            dir="rtl"
+                                            className="font-serif text-4xl text-[#d5b77e]"
+                                        >
+                                            {form.artwork || "نور"}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 

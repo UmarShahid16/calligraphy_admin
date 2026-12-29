@@ -170,6 +170,15 @@ const orderStatuses: OrderStatus[] = [
     "Cancelled",
 ];
 
+const allowedStatusTransitions: Record<OrderStatus, OrderStatus[]> = {
+    Pending: ["Confirmed", "Cancelled"],
+    Confirmed: ["Processing", "Cancelled"],
+    Processing: ["Shipped", "Cancelled"],
+    Shipped: ["Delivered"],
+    Delivered: [],
+    Cancelled: [],
+};
+
 const paymentStatuses: PaymentStatus[] = [
     "Pending",
     "Awaiting Verification",
@@ -202,6 +211,15 @@ export default function OrdersPage() {
     const [paymentFilter, setPaymentFilter] = useState("All");
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
+
+    const [confirmation, setConfirmation] = useState<{
+        title: string;
+        message: string;
+        confirmText: string;
+        danger?: boolean;
+        onConfirm: () => void;
+    } | null>(null);
+
     const filteredOrders = useMemo(() => {
         return orders.filter((order) => {
             const searchMatch =
@@ -224,19 +242,54 @@ export default function OrdersPage() {
         orderId: string,
         status: OrderStatus
     ) => {
-        setOrders((prev) =>
-            prev.map((order) =>
-                order.id === orderId
-                    ? { ...order, status }
-                    : order
-            )
+        const currentOrder = orders.find(
+            (order) => order.id === orderId
         );
 
-        setSelectedOrder((prev) =>
-            prev?.id === orderId
-                ? { ...prev, status }
-                : prev
-        );
+        if (!currentOrder) return;
+
+        const allowedStatuses =
+            allowedStatusTransitions[currentOrder.status];
+
+        if (!allowedStatuses.includes(status)) {
+            window.alert(
+                `Cannot change order status from ${currentOrder.status} to ${status}.`
+            );
+            return;
+        }
+
+        if (
+            (status === "Processing" || status === "Shipped") &&
+            currentOrder.paymentMethod !== "COD" &&
+            currentOrder.paymentStatus !== "Paid"
+        ) {
+            window.alert(
+                `Payment must be marked as Paid before ${status.toLowerCase()} this order.`
+            );
+            return;
+        }
+
+        setConfirmation({
+            title: "Update Order Status",
+            message: `Are you sure you want to change order ${orderId} from ${currentOrder.status} to ${status}?`,
+            confirmText: "Confirm Update",
+            danger: status === "Cancelled",
+            onConfirm: () => {
+                setOrders((prev) =>
+                    prev.map((order) =>
+                        order.id === orderId
+                            ? { ...order, status }
+                            : order
+                    )
+                );
+
+                setSelectedOrder((prev) =>
+                    prev?.id === orderId
+                        ? { ...prev, status }
+                        : prev
+                );
+            },
+        });
     };
 
     const updatePaymentStatus = (
@@ -256,6 +309,32 @@ export default function OrdersPage() {
                 ? { ...prev, paymentStatus }
                 : prev
         );
+    };
+
+    const handlePaymentVerification = (
+        order: Order,
+        approved: boolean
+    ) => {
+        if (order.paymentStatus !== "Awaiting Verification") {
+            return;
+        }
+
+        setConfirmation({
+            title: approved ? "Approve Payment" : "Reject Payment",
+            message: approved
+                ? `Are you sure you have verified the bank payment of Rs. ${order.total.toLocaleString("en-PK")} for order ${order.id}?`
+                : `Are you sure you want to reject the bank payment for order ${order.id}?`,
+            confirmText: approved
+                ? "Yes, Approve Payment"
+                : "Yes, Reject Payment",
+            danger: !approved,
+            onConfirm: () => {
+                updatePaymentStatus(
+                    order.id,
+                    approved ? "Paid" : "Failed"
+                );
+            },
+        });
     };
 
     const totalRevenue = orders
@@ -664,6 +743,76 @@ export default function OrdersPage() {
                             </div>
                         </div>
 
+                        {/* BANK TRANSFER VERIFICATION */}
+                        {selectedOrder.paymentMethod === "Bank Transfer" && (
+                            <div className="mt-7 border border-[#d9d0bf] bg-white p-5">
+
+                                <div className="flex items-center justify-between gap-3">
+                                    <div>
+                                        <p className="text-[10px] uppercase tracking-[0.2em] text-[#a17c45]">
+                                            Payment Verification
+                                        </p>
+
+                                        <h3 className="mt-2 font-serif text-xl text-[#171713]">
+                                            Bank Transfer
+                                        </h3>
+                                    </div>
+
+                                    <span
+                                        className={`px-3 py-2 text-[10px] ${statusStyle(
+                                            selectedOrder.paymentStatus
+                                        )}`}
+                                    >
+                                        {selectedOrder.paymentStatus}
+                                    </span>
+                                </div>
+
+                                {selectedOrder.paymentStatus === "Awaiting Verification" ? (
+                                    <>
+                                        <div className="mt-5 border border-[#e5dfd3] bg-[#faf8f3] p-4">
+                                            <p className="text-xs font-medium text-[#171713]">
+                                                Payment proof not available
+                                            </p>
+
+                                            <p className="mt-2 text-xs leading-5 text-[#777064]">
+                                                No receipt image or transaction reference is
+                                                currently attached to this demo order.
+                                                Verify the payment externally before approving.
+                                            </p>
+                                        </div>
+
+                                        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    handlePaymentVerification(selectedOrder, true)
+                                                }
+                                                className="flex-1 bg-[#171713] px-4 py-3 text-[10px] uppercase tracking-wider text-white transition hover:bg-green-700"
+                                            >
+                                                Approve Payment
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    handlePaymentVerification(selectedOrder, false)
+                                                }
+                                                className="flex-1 border border-red-300 px-4 py-3 text-[10px] uppercase tracking-wider text-red-600 transition hover:bg-red-50"
+                                            >
+                                                Reject Payment
+                                            </button>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <p className="mt-4 text-xs text-[#777064]">
+                                        This payment has already been marked as{" "}
+                                        <strong>{selectedOrder.paymentStatus}</strong>.
+                                    </p>
+                                )}
+
+                            </div>
+                        )}
+
                         {/* UPDATE ORDER STATUS */}
                         <div className="mt-7 grid gap-5 border-t border-[#d9d0bf] pt-6 sm:grid-cols-2">
 
@@ -680,9 +829,16 @@ export default function OrdersPage() {
                                             e.target.value as OrderStatus
                                         )
                                     }
-                                    className="w-full border border-[#d9d0bf] bg-white p-3 text-xs outline-none focus:border-[#a17c45]"
+                                    disabled={
+                                        allowedStatusTransitions[selectedOrder.status].length === 0
+                                    }
+                                    className="w-full border border-[#d9d0bf] bg-white p-3 text-xs outline-none focus:border-[#a17c45] disabled:cursor-not-allowed disabled:bg-[#eee9df]"
                                 >
-                                    {orderStatuses.map((status) => (
+                                    <option value={selectedOrder.status}>
+                                        {selectedOrder.status}
+                                    </option>
+
+                                    {allowedStatusTransitions[selectedOrder.status].map((status) => (
                                         <option key={status} value={status}>
                                             {status}
                                         </option>
@@ -728,6 +884,73 @@ export default function OrdersPage() {
                             <ArrowUpRight size={15} />
                         </button>
 
+                    </div>
+                </div>
+            )}
+
+                        {confirmation && (
+                <div
+                    className="fixed inset-0 z-[200] flex items-center justify-center bg-[#171713]/70 px-4 backdrop-blur-sm"
+                    onClick={() => setConfirmation(null)}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-md animate-in fade-in zoom-in-95 duration-200 border border-[#c3a16b]/40 bg-[#f5f1e8] p-7 shadow-2xl sm:p-9"
+                    >
+                        {/* ICON */}
+                        <div className={`flex h-14 w-14 items-center justify-center border ${
+                            confirmation.danger
+                                ? "border-red-200 bg-red-50 text-red-600"
+                                : "border-[#c3a16b]/40 bg-[#eee8dc] text-[#a17c45]"
+                        }`}>
+                            {confirmation.danger ? (
+                                <X size={25} />
+                            ) : (
+                                <CreditCard size={25} />
+                            )}
+                        </div>
+
+                        {/* HEADING */}
+                        <p className="mt-7 text-[9px] uppercase tracking-[0.3em] text-[#a17c45]">
+                            NOORÉ MANAGEMENT
+                        </p>
+
+                        <h3 className="mt-3 font-serif text-3xl text-[#171713]">
+                            {confirmation.title}
+                        </h3>
+
+                        <p className="mt-4 text-sm leading-7 text-[#777064]">
+                            {confirmation.message}
+                        </p>
+
+                        <div className="my-7 h-px bg-[#d9d0bf]" />
+
+                        {/* ACTION BUTTONS */}
+                        <div className="flex flex-col-reverse gap-3 sm:flex-row">
+                            <button
+                                type="button"
+                                onClick={() => setConfirmation(null)}
+                                className="flex-1 border border-[#d9d0bf] px-4 py-4 text-[10px] uppercase tracking-[0.15em] text-[#777064] transition hover:bg-[#eae4d8]"
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const action = confirmation.onConfirm;
+                                    setConfirmation(null);
+                                    action();
+                                }}
+                                className={`flex-1 px-4 py-4 text-[10px] uppercase tracking-[0.12em] text-white transition ${
+                                    confirmation.danger
+                                        ? "bg-red-700 hover:bg-red-800"
+                                        : "bg-[#171713] hover:bg-[#a17c45]"
+                                }`}
+                            >
+                                {confirmation.confirmText}
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
