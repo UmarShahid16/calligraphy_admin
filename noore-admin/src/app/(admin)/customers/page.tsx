@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
     Search,
     Users,
@@ -14,226 +13,207 @@ import {
     MapPin,
     CalendarDays,
     Package,
+    Loader2,
+    RefreshCw,
+    AlertCircle,
+    ChevronLeft,
+    ChevronRight,
 } from "lucide-react";
+import { ApiClientError, apiRequest, type ApiMeta } from "@/lib/api";
 
-type CustomerStatus = "Active" | "Inactive";
+type OrderStatus =
+    | "pending"
+    | "confirmed"
+    | "shipped"
+    | "delivered"
+    | "cancelled";
+
+interface CustomerSummaryItem {
+    id: string;
+    name: string;
+    email: string;
+    joinedAt: string;
+    phone: string | null;
+    city: string | null;
+    address: string | null;
+    ordersCount: number;
+    totalSpent: number;
+    lastOrderAt: string | null;
+}
 
 interface CustomerOrder {
     id: string;
-    date: string;
     total: number;
-    status: "Pending" | "Processing" | "Shipped" | "Delivered" | "Cancelled";
+    status: OrderStatus;
+    createdAt: string;
 }
 
-interface Customer {
-    id: number;
-    name: string;
-    email: string;
-    phone: string;
-    city: string;
-    address: string;
-    joined: string;
-    status: CustomerStatus;
+interface CustomerDetail extends CustomerSummaryItem {
     orders: CustomerOrder[];
 }
 
-const initialCustomers: Customer[] = [
-    {
-        id: 1,
-        name: "Ahmed Khan",
-        email: "ahmed@example.com",
-        phone: "+92 300 1234567",
-        city: "Karachi",
-        address: "DHA Phase 6, Karachi, Pakistan",
-        joined: "Dec 10, 2026",
-        status: "Active",
-        orders: [
-            {
-                id: "NOO-00710525",
-                date: "Dec 26, 2026",
-                total: 18750,
-                status: "Pending",
-            },
-            {
-                id: "NOO-00710410",
-                date: "Dec 15, 2026",
-                total: 24500,
-                status: "Delivered",
-            },
-        ],
-    },
-    {
-        id: 2,
-        name: "Sara Ahmed",
-        email: "sara@example.com",
-        phone: "+92 321 4567890",
-        city: "Lahore",
-        address: "Gulberg III, Lahore, Pakistan",
-        joined: "Nov 20, 2026",
-        status: "Active",
-        orders: [
-            {
-                id: "NOO-00710526",
-                date: "Dec 25, 2026",
-                total: 24750,
-                status: "Processing",
-            },
-            {
-                id: "NOO-00710320",
-                date: "Dec 05, 2026",
-                total: 16500,
-                status: "Delivered",
-            },
-            {
-                id: "NOO-00710210",
-                date: "Nov 25, 2026",
-                total: 19500,
-                status: "Delivered",
-            },
-        ],
-    },
-    {
-        id: 3,
-        name: "Usman Ali",
-        email: "usman@example.com",
-        phone: "+92 333 7654321",
-        city: "Islamabad",
-        address: "F-7, Islamabad, Pakistan",
-        joined: "Nov 15, 2026",
-        status: "Active",
-        orders: [
-            {
-                id: "NOO-00710527",
-                date: "Dec 24, 2026",
-                total: 16750,
-                status: "Processing",
-            },
-        ],
-    },
-    {
-        id: 4,
-        name: "Fatima Noor",
-        email: "fatima@example.com",
-        phone: "+92 345 1122334",
-        city: "Karachi",
-        address: "Clifton, Karachi, Pakistan",
-        joined: "Oct 18, 2026",
-        status: "Active",
-        orders: [
-            {
-                id: "NOO-00710528",
-                date: "Dec 23, 2026",
-                total: 19750,
-                status: "Shipped",
-            },
-            {
-                id: "NOO-00710190",
-                date: "Nov 12, 2026",
-                total: 22500,
-                status: "Delivered",
-            },
-        ],
-    },
-    {
-        id: 5,
-        name: "Bilal Hassan",
-        email: "bilal@example.com",
-        phone: "+92 312 9988776",
-        city: "Lahore",
-        address: "Johar Town, Lahore, Pakistan",
-        joined: "Sep 08, 2026",
-        status: "Inactive",
-        orders: [
-            {
-                id: "NOO-00710529",
-                date: "Dec 22, 2026",
-                total: 21250,
-                status: "Delivered",
-            },
-        ],
-    },
-];
+interface CustomersResponse {
+    items: CustomerSummaryItem[];
+    meta: ApiMeta;
+    summary: {
+        totalCustomers: number;
+        totalOrders: number;
+        totalSpent: number;
+        guestOrders: number;
+    };
+}
+
+const STATUS_LABELS: Record<OrderStatus, string> = {
+    pending: "Pending",
+    confirmed: "Confirmed",
+    shipped: "Shipped",
+    delivered: "Delivered",
+    cancelled: "Cancelled",
+};
+
+const PAGE_LIMIT = 20;
 
 function formatCurrency(amount: number) {
     return `Rs. ${amount.toLocaleString("en-PK")}`;
 }
 
-function getOrderStatusStyle(status: string) {
-    const styles: Record<string, string> = {
-        Pending: "bg-amber-50 text-amber-700",
-        Processing: "bg-purple-50 text-purple-700",
-        Shipped: "bg-indigo-50 text-indigo-700",
-        Delivered: "bg-green-50 text-green-700",
-        Cancelled: "bg-red-50 text-red-700",
+function formatDate(iso: string) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("en-PK", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+    });
+}
+
+function getOrderStatusStyle(status: OrderStatus) {
+    const styles: Record<OrderStatus, string> = {
+        pending: "bg-amber-50 text-amber-700",
+        confirmed: "bg-blue-50 text-blue-700",
+        shipped: "bg-indigo-50 text-indigo-700",
+        delivered: "bg-green-50 text-green-700",
+        cancelled: "bg-red-50 text-red-700",
     };
 
     return styles[status] || "bg-gray-100 text-gray-600";
 }
 
 export default function CustomersPage() {
-    const [customers, setCustomers] = useState<Customer[]>(initialCustomers);
+    const [customers, setCustomers] = useState<CustomerSummaryItem[]>([]);
+    const [meta, setMeta] = useState<ApiMeta>({
+        total: 0,
+        page: 1,
+        limit: PAGE_LIMIT,
+        pages: 0,
+    });
+    const [summary, setSummary] = useState({
+        totalCustomers: 0,
+        totalOrders: 0,
+        totalSpent: 0,
+        guestOrders: 0,
+    });
+
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
+    const [searchInput, setSearchInput] = useState("");
     const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState("All");
-    const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+    const [page, setPage] = useState(1);
+    const [reloadKey, setReloadKey] = useState(0);
 
-    const filteredCustomers = useMemo(() => {
-        return customers.filter((customer) => {
-            const searchValue = search.toLowerCase();
+    const [selectedCustomer, setSelectedCustomer] =
+        useState<CustomerDetail | null>(null);
+    const [detailLoading, setDetailLoading] = useState(false);
+    const [detailError, setDetailError] = useState("");
+    const [detailOpen, setDetailOpen] = useState(false);
 
-            const matchesSearch =
-                customer.name.toLowerCase().includes(searchValue) ||
-                customer.email.toLowerCase().includes(searchValue) ||
-                customer.phone.includes(searchValue) ||
-                customer.city.toLowerCase().includes(searchValue);
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            setSearch(searchInput);
+            setPage(1);
+        }, 300);
+        return () => window.clearTimeout(timer);
+    }, [searchInput]);
 
-            const matchesStatus =
-                statusFilter === "All" ||
-                customer.status === statusFilter;
+    useEffect(() => {
+        let active = true;
 
-            return matchesSearch && matchesStatus;
-        });
-    }, [customers, search, statusFilter]);
+        const loadCustomers = async () => {
+            setLoading(true);
+            setLoadError("");
+            try {
+                const params = new URLSearchParams();
+                params.set("page", String(page));
+                params.set("limit", String(PAGE_LIMIT));
+                if (search.trim()) params.set("search", search.trim());
 
-    const totalOrders = customers.reduce(
-        (sum, customer) => sum + customer.orders.length,
-        0
-    );
+                const data = await apiRequest<CustomersResponse>(
+                    `/admin/customers?${params.toString()}`
+                );
+                if (!active) return;
+                setCustomers(Array.isArray(data.items) ? data.items : []);
+                setMeta(
+                    data.meta ?? {
+                        total: 0,
+                        page,
+                        limit: PAGE_LIMIT,
+                        pages: 0,
+                    }
+                );
+                setSummary(
+                    data.summary ?? {
+                        totalCustomers: 0,
+                        totalOrders: 0,
+                        totalSpent: 0,
+                        guestOrders: 0,
+                    }
+                );
+            } catch (err) {
+                if (!active) return;
+                setLoadError(
+                    err instanceof ApiClientError
+                        ? err.message
+                        : "Failed to load customers."
+                );
+            } finally {
+                if (active) setLoading(false);
+            }
+        };
 
-    const totalSpent = customers.reduce(
-        (sum, customer) =>
-            sum +
-            customer.orders
-                .filter((order) => order.status !== "Cancelled")
-                .reduce((orderSum, order) => orderSum + order.total, 0),
-        0
-    );
+        void loadCustomers();
 
-    const activeCustomers = customers.filter(
-        (customer) => customer.status === "Active"
-    ).length;
+        return () => {
+            active = false;
+        };
+    }, [page, search, reloadKey]);
 
-    const updateCustomerStatus = (
-        customerId: number,
-        status: CustomerStatus
-    ) => {
-        setCustomers((prev) =>
-            prev.map((customer) =>
-                customer.id === customerId
-                    ? { ...customer, status }
-                    : customer
-            )
-        );
+    const refreshCustomers = useCallback(() => {
+        setReloadKey((prev) => prev + 1);
+    }, []);
 
-        setSelectedCustomer((prev) =>
-            prev?.id === customerId
-                ? { ...prev, status }
-                : prev
-        );
+    const openCustomerDetail = async (customer: CustomerSummaryItem) => {
+        setDetailOpen(true);
+        setDetailLoading(true);
+        setDetailError("");
+        setSelectedCustomer({ ...customer, orders: [] });
+        try {
+            const detail = await apiRequest<CustomerDetail>(
+                `/admin/customers/${customer.id}`
+            );
+            setSelectedCustomer(detail);
+        } catch (err) {
+            setDetailError(
+                err instanceof ApiClientError
+                    ? err.message
+                    : "Failed to load customer order history."
+            );
+        } finally {
+            setDetailLoading(false);
+        }
     };
 
     return (
         <div className="space-y-8">
-
             {/* PAGE HEADER */}
             <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
                 <div>
@@ -246,36 +226,47 @@ export default function CustomersPage() {
                     </h1>
 
                     <p className="mt-3 text-sm text-[#777064]">
-                        View and manage your registered customers.
+                        View your registered customers and their order activity.
                     </p>
                 </div>
 
-                <p className="text-xs text-[#777064]">
-                    {customers.length} Total Customers
-                </p>
+                <button
+                    type="button"
+                    onClick={refreshCustomers}
+                    disabled={loading}
+                    className="flex items-center justify-center gap-2 border border-[#d9d0bf] bg-white px-5 py-4 text-[10px] uppercase tracking-[0.2em] text-[#777064] transition hover:border-[#a17c45] hover:text-[#171713] disabled:opacity-60"
+                >
+                    <RefreshCw
+                        size={15}
+                        className={loading ? "animate-spin" : ""}
+                    />
+                    Refresh
+                </button>
             </div>
 
             {/* SUMMARY CARDS */}
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
                 {[
                     {
-                        title: "Total Customers",
-                        value: customers.length,
+                        title: "Registered Customers",
+                        value: loading ? "—" : summary.totalCustomers,
                         icon: Users,
                     },
                     {
-                        title: "Active Customers",
-                        value: activeCustomers,
-                        icon: Users,
-                    },
-                    {
-                        title: "Total Orders",
-                        value: totalOrders,
+                        title: "Customer Orders",
+                        value: loading ? "—" : summary.totalOrders,
                         icon: ShoppingBag,
                     },
                     {
+                        title: "Guest Orders",
+                        value: loading ? "—" : summary.guestOrders,
+                        icon: Package,
+                    },
+                    {
                         title: "Customer Spending",
-                        value: formatCurrency(totalSpent),
+                        value: loading
+                            ? "—"
+                            : formatCurrency(summary.totalSpent),
                         icon: Wallet,
                     },
                 ].map((stat) => {
@@ -306,175 +297,235 @@ export default function CustomersPage() {
 
             {/* CUSTOMER TABLE */}
             <div className="border border-[#e5dfd3] bg-white">
-
                 <div className="flex flex-col justify-between gap-5 border-b border-[#e5dfd3] p-5 lg:flex-row lg:items-center">
                     <div>
                         <h2 className="font-serif text-2xl text-[#171713]">
                             All Customers
                         </h2>
                         <p className="mt-1 text-xs text-[#777064]">
-                            Customer profiles and order activity.
+                            Registered customer profiles and order history.
                         </p>
                     </div>
 
-                    <div className="flex flex-col gap-3 sm:flex-row">
-                        <div className="flex items-center border border-[#d9d0bf] px-3">
-                            <Search size={16} className="text-[#a17c45]" />
-                            <input
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search customers..."
-                                className="w-full bg-transparent px-3 py-3 text-xs outline-none sm:w-52"
-                            />
-                        </div>
-
-                        <select
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            className="border border-[#d9d0bf] bg-white px-3 py-3 text-xs outline-none"
-                        >
-                            <option value="All">All Customers</option>
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                        </select>
+                    <div className="flex items-center border border-[#d9d0bf] px-3">
+                        <Search size={16} className="text-[#a17c45]" />
+                        <input
+                            value={searchInput}
+                            onChange={(e) => setSearchInput(e.target.value)}
+                            placeholder="Search by name or email..."
+                            className="w-full bg-transparent px-3 py-3 text-xs outline-none sm:w-64"
+                        />
                     </div>
                 </div>
 
-                <div className="overflow-x-auto">
-                    <table className="w-full min-w-[850px] text-left">
-                        <thead>
-                            <tr className="border-b border-[#e5dfd3] bg-[#faf8f3]">
-                                {[
-                                    "Customer",
-                                    "Contact",
-                                    "Location",
-                                    "Orders",
-                                    "Total Spent",
-                                    "Status",
-                                    "Action",
-                                ].map((heading) => (
-                                    <th
-                                        key={heading}
-                                        className="px-5 py-4 text-[9px] uppercase tracking-[0.15em] text-[#777064]"
-                                    >
-                                        {heading}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
-
-                        <tbody>
-                            {filteredCustomers.map((customer) => {
-                                const spent = customer.orders
-                                    .filter((order) => order.status !== "Cancelled")
-                                    .reduce((sum, order) => sum + order.total, 0);
-
-                                return (
-                                    <tr
-                                        key={customer.id}
-                                        className="border-b border-[#eee9df] transition hover:bg-[#faf8f3]"
-                                    >
-                                        <td className="px-5 py-5">
-                                            <div className="flex items-center gap-3">
-                                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#eee8dc] font-serif text-lg text-[#a17c45]">
-                                                    {customer.name.charAt(0)}
-                                                </div>
-
-                                                <div>
-                                                    <p className="text-sm font-medium text-[#171713]">
-                                                        {customer.name}
-                                                    </p>
-                                                    <p className="mt-1 text-[10px] text-[#999080]">
-                                                        Joined {customer.joined}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </td>
-
-                                        <td className="px-5 py-5">
-                                            <p className="text-xs text-[#171713]">
-                                                {customer.email}
-                                            </p>
-                                            <p className="mt-1 text-[10px] text-[#999080]">
-                                                {customer.phone}
-                                            </p>
-                                        </td>
-
-                                        <td className="px-5 py-5 text-xs text-[#777064]">
-                                            {customer.city}
-                                        </td>
-
-                                        <td className="px-5 py-5 text-xs text-[#171713]">
-                                            {customer.orders.length}
-                                        </td>
-
-                                        <td className="px-5 py-5 text-xs font-medium text-[#171713]">
-                                            {formatCurrency(spent)}
-                                        </td>
-
-                                        <td className="px-5 py-5">
-                                            <span
-                                                className={`inline-block px-3 py-2 text-[10px] ${
-                                                    customer.status === "Active"
-                                                        ? "bg-green-50 text-green-700"
-                                                        : "bg-gray-100 text-gray-600"
-                                                }`}
-                                            >
-                                                {customer.status}
-                                            </span>
-                                        </td>
-
-                                        <td className="px-5 py-5">
-                                            <button
-                                                onClick={() => setSelectedCustomer(customer)}
-                                                className="cursor-pointer flex items-center gap-2 text-xs text-[#a17c45] transition hover:text-[#171713]"
-                                            >
-                                                <Eye size={15} />
-                                                View
-                                            </button>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
-
-                {filteredCustomers.length === 0 && (
+                {loading ? (
+                    <div className="flex flex-col items-center justify-center py-24 text-[#777064]">
+                        <Loader2
+                            size={28}
+                            className="animate-spin text-[#a17c45]"
+                        />
+                        <p className="mt-4 text-xs uppercase tracking-[0.2em]">
+                            Loading customers...
+                        </p>
+                    </div>
+                ) : loadError ? (
                     <div className="py-20 text-center">
-                        <Users
-                            size={35}
-                            strokeWidth={1}
-                            className="mx-auto text-[#c3a16b]"
+                        <AlertCircle
+                            size={34}
+                            className="mx-auto text-red-500"
                         />
                         <h3 className="mt-4 font-serif text-2xl text-[#171713]">
-                            No Customers Found
+                            Could Not Load Customers
                         </h3>
                         <p className="mt-2 text-xs text-[#777064]">
-                            Try another search or filter.
+                            {loadError}
                         </p>
+                        <button
+                            type="button"
+                            onClick={refreshCustomers}
+                            className="mt-5 border border-[#171713] px-5 py-3 text-[10px] uppercase tracking-[0.2em] text-[#171713] transition hover:bg-[#171713] hover:text-white"
+                        >
+                            Try Again
+                        </button>
                     </div>
-                )}
+                ) : (
+                    <>
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[820px] text-left">
+                                <thead>
+                                    <tr className="border-b border-[#e5dfd3] bg-[#faf8f3]">
+                                        {[
+                                            "Customer",
+                                            "Contact",
+                                            "Location",
+                                            "Orders",
+                                            "Total Spent",
+                                            "Last Order",
+                                            "Action",
+                                        ].map((heading) => (
+                                            <th
+                                                key={heading}
+                                                className="px-5 py-4 text-[9px] uppercase tracking-[0.15em] text-[#777064]"
+                                            >
+                                                {heading}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
 
-                <div className="border-t border-[#e5dfd3] px-5 py-4">
-                    <p className="text-xs text-[#777064]">
-                        Showing {filteredCustomers.length} of {customers.length} customers
-                    </p>
-                </div>
+                                <tbody>
+                                    {customers.map((customer) => (
+                                        <tr
+                                            key={customer.id}
+                                            className="border-b border-[#eee9df] transition hover:bg-[#faf8f3]"
+                                        >
+                                            <td className="px-5 py-5">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#eee8dc] font-serif text-lg text-[#a17c45]">
+                                                        {customer.name
+                                                            .charAt(0)
+                                                            .toUpperCase()}
+                                                    </div>
+
+                                                    <div>
+                                                        <p className="text-sm font-medium text-[#171713]">
+                                                            {customer.name}
+                                                        </p>
+                                                        <p className="mt-1 text-[10px] text-[#999080]">
+                                                            Joined{" "}
+                                                            {formatDate(
+                                                                customer.joinedAt
+                                                            )}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </td>
+
+                                            <td className="px-5 py-5">
+                                                <p className="text-xs text-[#171713]">
+                                                    {customer.email}
+                                                </p>
+                                                <p className="mt-1 text-[10px] text-[#999080]">
+                                                    {customer.phone || "—"}
+                                                </p>
+                                            </td>
+
+                                            <td className="px-5 py-5 text-xs text-[#777064]">
+                                                {customer.city || "—"}
+                                            </td>
+
+                                            <td className="px-5 py-5 text-xs text-[#171713]">
+                                                {customer.ordersCount}
+                                            </td>
+
+                                            <td className="px-5 py-5 text-xs font-medium text-[#171713]">
+                                                {formatCurrency(
+                                                    customer.totalSpent
+                                                )}
+                                            </td>
+
+                                            <td className="px-5 py-5 text-xs text-[#777064]">
+                                                {customer.lastOrderAt
+                                                    ? formatDate(
+                                                          customer.lastOrderAt
+                                                      )
+                                                    : "—"}
+                                            </td>
+
+                                            <td className="px-5 py-5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        void openCustomerDetail(
+                                                            customer
+                                                        )
+                                                    }
+                                                    className="cursor-pointer flex items-center gap-2 text-xs text-[#a17c45] transition hover:text-[#171713]"
+                                                >
+                                                    <Eye size={15} />
+                                                    View
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {customers.length === 0 && (
+                            <div className="py-20 text-center">
+                                <Users
+                                    size={35}
+                                    strokeWidth={1}
+                                    className="mx-auto text-[#c3a16b]"
+                                />
+                                <h3 className="mt-4 font-serif text-2xl text-[#171713]">
+                                    No Customers Found
+                                </h3>
+                                <p className="mt-2 text-xs text-[#777064]">
+                                    {meta.total === 0
+                                        ? "Registered customers will appear here."
+                                        : "Try another search query."}
+                                </p>
+                            </div>
+                        )}
+
+                        <div className="flex flex-col items-center justify-between gap-4 border-t border-[#e5dfd3] px-5 py-4 sm:flex-row">
+                            <p className="text-xs text-[#777064]">
+                                Showing {customers.length} of {meta.total}{" "}
+                                customers
+                                {meta.pages > 1
+                                    ? ` (Page ${meta.page} of ${meta.pages})`
+                                    : ""}
+                            </p>
+
+                            {meta.pages > 1 && (
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        disabled={page <= 1}
+                                        onClick={() =>
+                                            setPage((prev) =>
+                                                Math.max(1, prev - 1)
+                                            )
+                                        }
+                                        className="flex items-center gap-1 border border-[#d9d0bf] px-3 py-2 text-xs text-[#777064] transition hover:border-[#a17c45] hover:text-[#171713] disabled:opacity-40"
+                                    >
+                                        <ChevronLeft size={14} />
+                                        Prev
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={page >= meta.pages}
+                                        onClick={() =>
+                                            setPage((prev) => prev + 1)
+                                        }
+                                        className="flex items-center gap-1 border border-[#d9d0bf] px-3 py-2 text-xs text-[#777064] transition hover:border-[#a17c45] hover:text-[#171713] disabled:opacity-40"
+                                    >
+                                        Next
+                                        <ChevronRight size={14} />
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </>
+                )}
             </div>
 
             {/* CUSTOMER DETAILS MODAL */}
-            {selectedCustomer && (
+            {detailOpen && selectedCustomer && (
                 <div
                     className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 px-4 py-8 backdrop-blur-sm sm:items-center"
-                    onClick={() => setSelectedCustomer(null)}
+                    onClick={() => setDetailOpen(false)}
                 >
                     <div
                         className="relative my-auto w-full max-w-2xl bg-[#f5f1e8] p-6 shadow-2xl sm:p-8"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <button
-                            onClick={() => setSelectedCustomer(null)}
+                            type="button"
+                            onClick={() => setDetailOpen(false)}
                             aria-label="Close customer details"
                             className="absolute right-5 top-5 text-[#777064] hover:text-black"
                         >
@@ -487,22 +538,25 @@ export default function CustomersPage() {
 
                         <div className="mt-5 flex items-center gap-4">
                             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#171713] font-serif text-2xl text-[#d5b77e]">
-                                {selectedCustomer.name.charAt(0)}
+                                {selectedCustomer.name.charAt(0).toUpperCase()}
                             </div>
 
                             <div>
                                 <h2 className="font-serif text-3xl text-[#171713]">
                                     {selectedCustomer.name}
                                 </h2>
-                                <p className="mt-1 text-xs text-[#777064]">
-                                    Customer #{selectedCustomer.id}
+                                <p className="mt-1 font-mono text-[10px] text-[#777064]">
+                                    {selectedCustomer.id}
                                 </p>
                             </div>
                         </div>
 
                         <div className="mt-7 grid gap-5 border-y border-[#d9d0bf] py-6 sm:grid-cols-2">
                             <div className="flex items-start gap-3">
-                                <Mail size={17} className="mt-1 text-[#a17c45]" />
+                                <Mail
+                                    size={17}
+                                    className="mt-1 text-[#a17c45]"
+                                />
                                 <div>
                                     <p className="text-[10px] uppercase tracking-wider text-[#777064]">
                                         Email Address
@@ -514,61 +568,51 @@ export default function CustomersPage() {
                             </div>
 
                             <div className="flex items-start gap-3">
-                                <Phone size={17} className="mt-1 text-[#a17c45]" />
+                                <Phone
+                                    size={17}
+                                    className="mt-1 text-[#a17c45]"
+                                />
                                 <div>
                                     <p className="text-[10px] uppercase tracking-wider text-[#777064]">
-                                        Phone Number
+                                        Phone (Latest Order)
                                     </p>
                                     <p className="mt-2 text-sm text-[#171713]">
-                                        {selectedCustomer.phone}
+                                        {selectedCustomer.phone || "—"}
                                     </p>
                                 </div>
                             </div>
 
                             <div className="flex items-start gap-3">
-                                <MapPin size={17} className="mt-1 text-[#a17c45]" />
+                                <MapPin
+                                    size={17}
+                                    className="mt-1 text-[#a17c45]"
+                                />
                                 <div>
                                     <p className="text-[10px] uppercase tracking-wider text-[#777064]">
-                                        Address
+                                        Address (Latest Order)
                                     </p>
                                     <p className="mt-2 text-sm leading-6 text-[#171713]">
-                                        {selectedCustomer.address}
+                                        {selectedCustomer.address
+                                            ? `${selectedCustomer.address}${selectedCustomer.city ? `, ${selectedCustomer.city}` : ""}`
+                                            : "—"}
                                     </p>
                                 </div>
                             </div>
 
                             <div className="flex items-start gap-3">
-                                <CalendarDays size={17} className="mt-1 text-[#a17c45]" />
+                                <CalendarDays
+                                    size={17}
+                                    className="mt-1 text-[#a17c45]"
+                                />
                                 <div>
                                     <p className="text-[10px] uppercase tracking-wider text-[#777064]">
                                         Customer Since
                                     </p>
                                     <p className="mt-2 text-sm text-[#171713]">
-                                        {selectedCustomer.joined}
+                                        {formatDate(selectedCustomer.joinedAt)}
                                     </p>
                                 </div>
                             </div>
-                        </div>
-
-                        {/* CUSTOMER STATUS */}
-                        <div className="mt-6">
-                            <label className="mb-2 block text-[10px] uppercase tracking-wider text-[#777064]">
-                                Customer Status
-                            </label>
-
-                            <select
-                                value={selectedCustomer.status}
-                                onChange={(e) =>
-                                    updateCustomerStatus(
-                                        selectedCustomer.id,
-                                        e.target.value as CustomerStatus
-                                    )
-                                }
-                                className="w-full border border-[#d9d0bf] bg-white p-3 text-xs outline-none focus:border-[#a17c45]"
-                            >
-                                <option value="Active">Active</option>
-                                <option value="Inactive">Inactive</option>
-                            </select>
                         </div>
 
                         {/* ORDER HISTORY */}
@@ -578,11 +622,24 @@ export default function CustomersPage() {
                                     Order History
                                 </h3>
                                 <span className="text-xs text-[#777064]">
-                                    {selectedCustomer.orders.length} Orders
+                                    {selectedCustomer.ordersCount} Orders •{" "}
+                                    {formatCurrency(selectedCustomer.totalSpent)}
                                 </span>
                             </div>
 
-                            {selectedCustomer.orders.length > 0 ? (
+                            {detailLoading ? (
+                                <div className="mt-4 flex items-center justify-center gap-2 border border-[#d9d0bf] bg-white p-8 text-xs text-[#777064]">
+                                    <Loader2
+                                        size={16}
+                                        className="animate-spin text-[#a17c45]"
+                                    />
+                                    Loading order history...
+                                </div>
+                            ) : detailError ? (
+                                <p className="mt-4 border border-red-200 bg-red-50 p-4 text-xs text-red-700">
+                                    {detailError}
+                                </p>
+                            ) : selectedCustomer.orders.length > 0 ? (
                                 <div className="mt-4 space-y-3">
                                     {selectedCustomer.orders.map((order) => (
                                         <div
@@ -595,23 +652,31 @@ export default function CustomersPage() {
                                                     className="mt-1 text-[#a17c45]"
                                                 />
                                                 <div>
-                                                    <p className="text-xs font-medium text-[#171713]">
-                                                        {order.id}
+                                                    <p className="font-mono text-xs font-medium text-[#171713]">
+                                                        #{order.id.slice(0, 8)}
                                                     </p>
                                                     <p className="mt-1 text-[10px] text-[#999080]">
-                                                        {order.date}
+                                                        {formatDate(
+                                                            order.createdAt
+                                                        )}
                                                     </p>
                                                 </div>
                                             </div>
 
                                             <div className="sm:text-right">
                                                 <p className="text-sm font-medium text-[#171713]">
-                                                    {formatCurrency(order.total)}
+                                                    {formatCurrency(
+                                                        order.total
+                                                    )}
                                                 </p>
                                                 <span
                                                     className={`mt-2 inline-block px-2 py-1 text-[9px] ${getOrderStatusStyle(order.status)}`}
                                                 >
-                                                    {order.status}
+                                                    {
+                                                        STATUS_LABELS[
+                                                            order.status
+                                                        ]
+                                                    }
                                                 </span>
                                             </div>
                                         </div>
@@ -625,7 +690,8 @@ export default function CustomersPage() {
                         </div>
 
                         <button
-                            onClick={() => setSelectedCustomer(null)}
+                            type="button"
+                            onClick={() => setDetailOpen(false)}
                             className="mt-7 w-full bg-[#171713] px-6 py-4 text-[10px] uppercase tracking-[0.2em] text-white transition hover:bg-[#c3a16b] hover:text-[#171713]"
                         >
                             Close Profile

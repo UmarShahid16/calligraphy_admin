@@ -4,14 +4,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Bell, Menu, Settings, LogOut } from "lucide-react";
+import { useAuth } from "@/components/admin/AuthProvider";
 
 interface HeaderProps {
     onMenuClick: () => void;
 }
 
 export default function Header({ onMenuClick }: HeaderProps) {
+    const { user, logout } = useAuth();
     const [showNotifications, setShowNotifications] = useState(false);
     const [showProfile, setShowProfile] = useState(false);
+
+    const displayName = user?.name || "Administrator";
+    const displayEmail = user?.email || "Store Manager";
+    const initial = displayName.charAt(0).toUpperCase() || "A";
 
     const toggleNotifications = () => {
         setShowNotifications((prev) => !prev);
@@ -96,28 +102,28 @@ export default function Header({ onMenuClick }: HeaderProps) {
                         className="cursor-pointer flex items-center gap-2 text-left sm:gap-3"
                     >
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#171713] text-sm text-[#c3a16b] sm:h-10 sm:w-10">
-                            A
+                            {initial}
                         </div>
 
                         <div className="hidden sm:block">
                             <p className="text-xs font-medium text-[#171713]">
-                                Administrator
+                                {displayName}
                             </p>
                             <p className="mt-1 text-[10px] text-[#777064]">
-                                Store Manager
+                                {displayEmail}
                             </p>
                         </div>
                     </button>
 
                     {showProfile && (
-                        <div className="absolute right-0 top-14 z-50 w-52 border border-[#e5dfd3] bg-[#fffdf8] py-2 shadow-xl">
+                        <div className="absolute right-0 top-14 z-50 w-56 border border-[#e5dfd3] bg-[#fffdf8] py-2 shadow-xl">
 
                             <div className="border-b border-[#e5dfd3] px-4 py-3">
-                                <p className="text-sm font-medium text-[#171713]">
-                                    Administrator
+                                <p className="truncate text-sm font-medium text-[#171713]">
+                                    {displayName}
                                 </p>
-                                <p className="mt-1 text-xs text-[#777064]">
-                                    Store Manager
+                                <p className="mt-1 truncate text-xs text-[#777064]">
+                                    {displayEmail}
                                 </p>
                             </div>
 
@@ -130,14 +136,17 @@ export default function Header({ onMenuClick }: HeaderProps) {
                                 Account Settings
                             </Link>
 
-                            <Link
-                                href="/login"
-                                onClick={() => setShowProfile(false)}
-                                className="flex items-center gap-3 px-4 py-3 text-sm text-red-700 hover:bg-red-50"
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowProfile(false);
+                                    logout();
+                                }}
+                                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-red-700 hover:bg-red-50"
                             >
                                 <LogOut size={16} />
                                 Logout
-                            </Link>
+                            </button>
                         </div>
                     )}
                 </div>

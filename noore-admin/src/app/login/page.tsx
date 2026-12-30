@@ -1,8 +1,9 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
     Eye,
     EyeOff,
@@ -11,20 +12,60 @@ import {
     ArrowRight,
     ShieldCheck,
 } from "lucide-react";
+import {
+    ApiClientError,
+    apiRequest,
+    clearToken,
+    getToken,
+    setToken,
+    type AdminUser,
+} from "@/lib/api";
+
+interface LoginResponse {
+    token: string;
+    user: AdminUser;
+}
 
 export default function LoginPage() {
+    const router = useRouter();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [rememberMe, setRememberMe] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState({
         email: "",
         password: "",
     });
 
-    const [message, setMessage] = useState("");
+    const [errorMessage, setErrorMessage] = useState("");
 
-    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    useEffect(() => {
+        let active = true;
+
+        const checkExistingSession = async () => {
+            if (!getToken()) return;
+            try {
+                const me = await apiRequest<AdminUser>("/auth/me");
+                if (!active) return;
+                if (me.role === "admin") {
+                    router.replace("/dashboard");
+                } else {
+                    clearToken();
+                }
+            } catch {
+                if (active) clearToken();
+            }
+        };
+
+        void checkExistingSession();
+
+        return () => {
+            active = false;
+        };
+    }, [router]);
+
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
 
         const newErrors = {
@@ -34,7 +75,7 @@ export default function LoginPage() {
 
         if (!email.trim()) {
             newErrors.email = "Email address is required";
-        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
             newErrors.email = "Enter a valid email address";
         }
 
@@ -43,14 +84,37 @@ export default function LoginPage() {
         }
 
         setErrors(newErrors);
-        setMessage("");
+        setErrorMessage("");
 
         if (newErrors.email || newErrors.password) return;
 
-        // Backend authentication will be integrated later.
-        setMessage(
-            "Login API is not connected yet. Authentication will be enabled after backend integration."
-        );
+        setSubmitting(true);
+        try {
+            const data = await apiRequest<LoginResponse>("/auth/login", {
+                method: "POST",
+                body: {
+                    email: email.trim(),
+                    password,
+                },
+            });
+
+            if (data.user.role !== "admin") {
+                clearToken();
+                setErrorMessage("Access denied. Only admin accounts can sign in here.");
+                return;
+            }
+
+            setToken(data.token, rememberMe);
+            router.replace("/dashboard");
+        } catch (err) {
+            if (err instanceof ApiClientError) {
+                setErrorMessage(err.message);
+            } else {
+                setErrorMessage("Something went wrong. Please try again.");
+            }
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -248,24 +312,27 @@ export default function LoginPage() {
 
                         </div>
 
-                        {/* API MESSAGE */}
-                        {message && (
-                            <div className="mb-5 border border-[#c3a16b]/40 bg-[#eee8dc] p-4 text-xs leading-6 text-[#72552f]">
-                                {message}
+                        {/* API ERROR MESSAGE */}
+                        {errorMessage && (
+                            <div className="mb-5 border border-red-300 bg-red-50 p-4 text-xs leading-6 text-red-700">
+                                {errorMessage}
                             </div>
                         )}
 
                         {/* SIGN IN */}
                         <button
                             type="submit"
-                            className="group flex w-full items-center justify-center gap-3 bg-[#171713] px-6 py-5 text-[10px] uppercase tracking-[0.25em] text-white transition hover:bg-[#c3a16b] hover:text-[#171713]"
+                            disabled={submitting}
+                            className="group flex w-full items-center justify-center gap-3 bg-[#171713] px-6 py-5 text-[10px] uppercase tracking-[0.25em] text-white transition hover:bg-[#c3a16b] hover:text-[#171713] disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                            Sign In
+                            {submitting ? "Signing In..." : "Sign In"}
 
-                            <ArrowRight
-                                size={16}
-                                className="transition-transform group-hover:translate-x-1"
-                            />
+                            {!submitting && (
+                                <ArrowRight
+                                    size={16}
+                                    className="transition-transform group-hover:translate-x-1"
+                                />
+                            )}
                         </button>
 
                     </form>

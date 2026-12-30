@@ -9,11 +9,13 @@ import {
     Package,
     Layers,
     Users,
+    MessageSquare,
     Settings,
     LogOut,
     Store,
     X,
 } from "lucide-react";
+import { useAuth } from "@/components/admin/AuthProvider";
 
 const menuItems = [
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -21,6 +23,7 @@ const menuItems = [
     { name: "Products", href: "/products", icon: Package },
     { name: "Collections", href: "/collections", icon: Layers },
     { name: "Customers", href: "/customers", icon: Users },
+    { name: "Messages", href: "/messages", icon: MessageSquare },
     { name: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -31,6 +34,7 @@ interface SidebarProps {
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     const pathname = usePathname();
+    const { logout } = useAuth();
 
     return (
         <>
@@ -111,14 +115,17 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                         Visit Store
                     </Link>
 
-                    <Link
-                        href="/login"
-                        onClick={onClose}
-                        className="flex items-center gap-3 px-4 py-3 text-sm text-white/50 transition hover:text-red-400"
+                    <button
+                        type="button"
+                        onClick={() => {
+                            onClose();
+                            logout();
+                        }}
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-white/50 transition hover:text-red-400"
                     >
                         <LogOut size={18} />
                         Logout
-                    </Link>
+                    </button>
                 </div>
             </aside>
         </>
