@@ -20,7 +20,7 @@ import {
 type CollectionStatus = "Active" | "Draft";
 
 interface Collection {
-    id: number;
+    id: string;
     name: string;
     slug: string;
     description: string;
@@ -29,55 +29,54 @@ interface Collection {
     productCount: number;
     status: CollectionStatus;
     featured: boolean;
-    imageUrl?: string;
+    imageUrl?: string | null;
+    productIds: string[];
 }
 
-const initialCollections: Collection[] = [
-    {
-        id: 1,
-        name: "Asma ul Husna",
-        slug: "asma-ul-husna",
-        description: "A beautiful collection celebrating the 99 names of Allah.",
-        artwork: "الله",
-        color: "#29251d",
-        productCount: 2,
-        status: "Active",
-        featured: true,
-    },
-    {
-        id: 2,
-        name: "Quranic Verses",
-        slug: "quranic-verses",
-        description: "Timeless Quranic verses expressed through elegant calligraphy.",
-        artwork: "القرآن",
-        color: "#353025",
-        productCount: 2,
-        status: "Active",
-        featured: true,
-    },
-    {
-        id: 3,
-        name: "Bismillah",
-        slug: "bismillah",
-        description: "Sacred beginnings captured in beautiful artistic compositions.",
-        artwork: "بسم الله",
-        color: "#29261f",
-        productCount: 1,
-        status: "Active",
-        featured: false,
-    },
-    {
-        id: 4,
-        name: "Modern Islamic Art",
-        slug: "modern-islamic-art",
-        description: "A contemporary interpretation of Islamic artistic expression.",
-        artwork: "نور",
-        color: "#403326",
-        productCount: 1,
-        status: "Active",
-        featured: true,
-    },
-];
+interface ApiCollection {
+    id: string;
+    name: string;
+    slug: string;
+    description: string | null;
+    artwork: string | null;
+    imageUrl: string | null;
+    isFeatured: boolean;
+    isActive: boolean;
+    products: {
+        id: string;
+        name: string;
+        price: number;
+        stock: number;
+        imageUrl: string | null;
+        isActive: boolean;
+    }[];
+}
+
+interface ApiProductsResponse {
+    success: boolean;
+    data: {
+        items: {
+            id: string;
+            name: string;
+            isActive: boolean;
+        }[];
+    };
+}
+
+interface CollectionsApiResponse {
+    success: boolean;
+    data: {
+        items: ApiCollection[];
+        meta: {
+            total: number;
+            page: number;
+            limit: number;
+            pages: number;
+        };
+    };
+}
+
+
 
 const emptyCollection: Omit<Collection, "id"> = {
     name: "",
@@ -89,6 +88,7 @@ const emptyCollection: Omit<Collection, "id"> = {
     status: "Active",
     featured: false,
     imageUrl: "",
+    productIds: [],
 };
 
 function slugify(value: string) {
@@ -99,15 +99,37 @@ function slugify(value: string) {
         .replace(/^-|-$/g, "");
 }
 
+const mapApiCollection = (item: ApiCollection): Collection => ({
+    id: item.id,
+    name: item.name,
+    slug: item.slug,
+    description: item.description || "",
+    artwork: item.artwork || "",
+    color: "#29251d",
+    productCount: item.products?.length || 0,
+    status: item.isActive ? "Active" : "Draft",
+    featured: item.isFeatured,
+    imageUrl: item.imageUrl,
+    productIds: item.products?.map((product) => product.id) || [],
+});
+
 export default function CollectionsPage() {
     const [collections, setCollections] =
-        useState<Collection[]>(initialCollections);
+        useState<Collection[]>([]);
+    const [availableProducts, setAvailableProducts] = useState<
+        { id: string; name: string; isActive: boolean }[]
+    >([]);
+
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [isProcessing, setIsProcessing] = useState(false);
+    const [processingMessage, setProcessingMessage] = useState("");
 
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("All");
 
     const [showModal, setShowModal] = useState(false);
-    const [editingId, setEditingId] = useState<number | null>(null);
+    const [editingId, setEditingId] = useState<string | null>(null);
 
     const [form, setForm] =
         useState<Omit<Collection, "id">>(emptyCollection);
@@ -132,6 +154,75 @@ export default function CollectionsPage() {
         confirmText: string;
         onConfirm: () => void;
     } | null>(null);
+
+    useEffect(() => {
+        const fetchCollections = async () => {
+            try {
+                setLoading(true);
+                setError("");
+
+                const token =
+                    localStorage.getItem("noore_admin_token") ||
+                    sessionStorage.getItem("noore_admin_token");
+
+                const response = await fetch(
+                    `${process.env.NEXT_PUBLIC_API_URL}/collections?page=1&limit=100`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${token}`,
+                        },
+                    }
+                );
+
+                const result: CollectionsApiResponse = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error("Failed to fetch collections.");
+                }
+
+                setCollections(result.data.items.map(mapApiCollection));
+            } catch (err) {
+                setError(
+                    err instanceof Error ? err.message : "Something went wrong."
+                );
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchCollections();
+    }, []);
+
+    useEffect(() => {
+        const fetchProducts = async () => {
+            try {
+                const token =
+                    localStorage.getItem("noore_admin_token") ||
+                    sessionStorage.getItem("noore_admin_token");
+
+                const response = await fetch(
+                    `${process.env.NEXT_PUBLIC_API_URL}/products/admin/all?page=1&limit=100`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${token}`,
+                        },
+                    }
+                );
+
+                const result: ApiProductsResponse = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error("Failed to fetch products.");
+                }
+
+                setAvailableProducts(result.data.items);
+            } catch (err) {
+                console.error("Products fetch error:", err);
+            }
+        };
+
+        fetchProducts();
+    }, []);
 
     const filteredCollections = useMemo(() => {
         return collections.filter((collection) => {
@@ -205,13 +296,23 @@ export default function CollectionsPage() {
             return;
         }
 
-        const imageUrl = URL.createObjectURL(file);
+        const reader = new FileReader();
 
-        updateField("imageUrl", imageUrl);
-        setFormError("");
+        reader.onloadend = () => {
+            if (typeof reader.result === "string") {
+                updateField("imageUrl", reader.result);
+                setFormError("");
+            }
+        };
+
+        reader.onerror = () => {
+            setFormError("Failed to read image. Please try again.");
+        };
+
+        reader.readAsDataURL(file);
     };
 
-    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
 
         if (!form.name.trim()) {
@@ -242,30 +343,118 @@ export default function CollectionsPage() {
             return;
         }
 
-        const collectionData = {
-            ...form,
-            slug,
-        };
-
-        if (editingId !== null) {
-            setCollections((prev) =>
-                prev.map((collection) =>
-                    collection.id === editingId
-                        ? { ...collectionData, id: editingId }
-                        : collection
-                )
+        try {
+            setIsProcessing(true);
+            setProcessingMessage(
+                editingId !== null
+                    ? "Updating your collection..."
+                    : "Creating your collection..."
             );
-        } else {
-            const newCollection: Collection = {
-                ...collectionData,
-                id: Math.max(0, ...collections.map((item) => item.id)) + 1,
+            setFormError("");
+
+            const token =
+                localStorage.getItem("noore_admin_token") ||
+                sessionStorage.getItem("noore_admin_token");
+
+
+            let uploadedImageUrl = form.imageUrl || null;
+
+            if (form.imageUrl?.startsWith("data:image/")) {
+                const uploadResponse = await fetch(
+                    `${process.env.NEXT_PUBLIC_API_URL}/admin/uploads/collection-image`,
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            Authorization: `Bearer ${token}`,
+                        },
+                        body: JSON.stringify({
+                            file: form.imageUrl,
+                        }),
+                    }
+                );
+
+                const uploadResult = await uploadResponse.json();
+
+                if (!uploadResponse.ok || !uploadResult.success) {
+                    throw new Error(
+                        uploadResult.message || "Collection image upload failed."
+                    );
+                }
+
+                uploadedImageUrl = uploadResult.data.url;
+            }
+
+            const payload = {
+                name: form.name.trim(),
+                description: form.description.trim(),
+                artwork: form.artwork.trim(),
+                imageUrl: uploadedImageUrl,
+                isFeatured: form.featured,
+                isActive: form.status === "Active",
+                productIds: form.productIds,
             };
 
-            setCollections((prev) => [newCollection, ...prev]);
-        }
+            const url =
+                editingId !== null
+                    ? `${process.env.NEXT_PUBLIC_API_URL}/collections/${editingId}`
+                    : `${process.env.NEXT_PUBLIC_API_URL}/collections`;
 
-        setShowModal(false);
-        setFormError("");
+            const response = await fetch(url, {
+                method: editingId !== null ? "PATCH" : "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify(payload),
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "Failed to save collection."
+                );
+            }
+
+            // Refresh collections from backend
+            const refreshResponse = await fetch(
+                `${process.env.NEXT_PUBLIC_API_URL}/collections?page=1&limit=100`,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            );
+
+            const refreshResult: CollectionsApiResponse =
+                await refreshResponse.json();
+
+            if (!refreshResponse.ok || !refreshResult.success) {
+                throw new Error("Collection saved, but list refresh failed.");
+            }
+
+            setCollections(
+                refreshResult.data.items.map(mapApiCollection)
+            );
+
+            setShowModal(false);
+            setFormError("");
+            setSuccessMessage(
+                editingId !== null
+                    ? "Collection updated successfully."
+                    : "Collection created successfully."
+            );
+        } catch (err) {
+            setFormError(
+                err instanceof Error
+                    ? err.message
+                    : "Something went wrong."
+            );
+        } finally {
+            setIsProcessing(false);
+            setProcessingMessage("");
+        }
     };
 
     const handleDelete = (collection: Collection) => {
@@ -273,11 +462,50 @@ export default function CollectionsPage() {
             title: "Delete Collection?",
             message: `Are you sure you want to delete "${collection.name}"? This action cannot be undone.`,
             confirmText: "Yes, Delete Collection",
-            onConfirm: () => {
-                setCollections((prev) =>
-                    prev.filter((item) => item.id !== collection.id)
-                );
-                setSuccessMessage(`"${collection.name}" deleted successfully.`);
+            onConfirm: async () => {
+                try {
+                    setIsProcessing(true);
+                    setProcessingMessage("Removing collection...");
+
+                    const token =
+                        localStorage.getItem("noore_admin_token") ||
+                        sessionStorage.getItem("noore_admin_token");
+
+                    const response = await fetch(
+                        `${process.env.NEXT_PUBLIC_API_URL}/collections/${collection.id}`,
+                        {
+                            method: "DELETE",
+                            headers: {
+                                Authorization: `Bearer ${token}`,
+                            },
+                        }
+                    );
+
+                    const result = await response.json();
+
+                    if (!response.ok || !result.success) {
+                        throw new Error(
+                            result.message || "Failed to delete collection."
+                        );
+                    }
+
+                    setCollections((prev) =>
+                        prev.filter((item) => item.id !== collection.id)
+                    );
+
+                    setSuccessMessage(
+                        `"${collection.name}" deleted successfully.`
+                    );
+                } catch (err) {
+                    setError(
+                        err instanceof Error
+                            ? err.message
+                            : "Failed to delete collection."
+                    );
+                } finally {
+                    setIsProcessing(false);
+                    setProcessingMessage("");
+                }
             },
         });
     };
@@ -563,7 +791,11 @@ export default function CollectionsPage() {
 
                     <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-[#171713]">
-                            Collection Deleted
+                            {successMessage.includes("deleted")
+                                ? "Collection Deleted"
+                                : successMessage.includes("updated")
+                                    ? "Collection Updated"
+                                    : "Collection Created"}
                         </p>
 
                         <p className="mt-1 text-xs leading-5 text-[#777064]">
@@ -579,6 +811,34 @@ export default function CollectionsPage() {
                     >
                         <X size={17} />
                     </button>
+                </div>
+            )}
+
+            {successMessage && (
+                <div>
+                    {/* Tumhara existing success popup */}
+                </div>
+            )}
+
+            {/* YAHAN LOADER CODE PASTE KARNA HAI */}
+
+            {isProcessing && (
+                <div className="fixed inset-0 z-[400] flex items-center justify-center bg-[#171713]/40 px-4 backdrop-blur-sm">
+                    <div className="w-full max-w-sm border border-[#e5dfd3] bg-white p-8 text-center shadow-2xl">
+
+                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#e5dfd3]">
+                            <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#e5dfd3] border-t-[#a17c45]" />
+                        </div>
+
+                        <h3 className="mt-5 font-serif text-xl text-[#171713]">
+                            Please Wait
+                        </h3>
+
+                        <p className="mt-2 text-sm text-[#777064]">
+                            {processingMessage}
+                        </p>
+
+                    </div>
                 </div>
             )}
 
@@ -690,21 +950,56 @@ export default function CollectionsPage() {
 
                                 <div>
                                     <label className="mb-2 block text-[10px] uppercase tracking-wider text-[#777064]">
-                                        Product Count
+                                        Assign Products
                                     </label>
 
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={form.productCount}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "productCount",
-                                                Math.max(0, Number(e.target.value))
-                                            )
-                                        }
-                                        className="w-full border border-[#d9d0bf] bg-white px-4 py-3 text-sm outline-none focus:border-[#a17c45]"
-                                    />
+                                    <div className="border border-[#d9d0bf] bg-white p-3">
+                                        <p className="mb-3 text-xs text-[#777064]">
+                                            Select products for this collection.
+                                        </p>
+
+                                        <div className="max-h-48 space-y-2 overflow-y-auto">
+                                            {availableProducts.filter((product) => product.isActive).length === 0 ? (
+                                                <p className="py-3 text-xs text-[#999080]">
+                                                    No active products available.
+                                                </p>
+                                            ) : (
+                                                availableProducts
+                                                    .filter((product) => product.isActive)
+                                                    .map((product) => (
+                                                        <label
+                                                            key={product.id}
+                                                            className="flex cursor-pointer items-center gap-3 border-b border-[#eee9df] px-2 py-3 last:border-0 hover:bg-[#f5f1e8]"
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={form.productIds.includes(product.id)}
+                                                                onChange={(e) => {
+                                                                    const updatedIds = e.target.checked
+                                                                        ? [...form.productIds, product.id]
+                                                                        : form.productIds.filter(
+                                                                            (id) => id !== product.id
+                                                                        );
+
+                                                                    updateField("productIds", updatedIds);
+                                                                }}
+                                                                className="h-4 w-4 accent-[#a17c45]"
+                                                            />
+
+                                                            <span className="text-xs text-[#171713]">
+                                                                {product.name}
+                                                            </span>
+                                                        </label>
+                                                    ))
+                                            )}
+                                        </div>
+
+                                        <div className="mt-3 border-t border-[#e5dfd3] pt-3">
+                                            <p className="text-xs font-medium text-[#a17c45]">
+                                                {form.productIds.length} products selected
+                                            </p>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div>

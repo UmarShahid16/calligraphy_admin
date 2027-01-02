@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
     Search,
     Users,
@@ -22,11 +22,11 @@ interface CustomerOrder {
     id: string;
     date: string;
     total: number;
-    status: "Pending" | "Processing" | "Shipped" | "Delivered" | "Cancelled";
+    status: "Pending" | "Confirmed" | "Processing" | "Shipped" | "Delivered" | "Cancelled";
 }
 
 interface Customer {
-    id: number;
+    id: string;
     name: string;
     email: string;
     phone: string;
@@ -34,125 +34,64 @@ interface Customer {
     address: string;
     joined: string;
     status: CustomerStatus;
+    ordersCount: number;
+    totalSpent: number;
     orders: CustomerOrder[];
 }
 
-const initialCustomers: Customer[] = [
-    {
-        id: 1,
-        name: "Ahmed Khan",
-        email: "ahmed@example.com",
-        phone: "+92 300 1234567",
-        city: "Karachi",
-        address: "DHA Phase 6, Karachi, Pakistan",
-        joined: "Dec 10, 2026",
-        status: "Active",
-        orders: [
-            {
-                id: "NOO-00710525",
-                date: "Dec 26, 2026",
-                total: 18750,
-                status: "Pending",
-            },
-            {
-                id: "NOO-00710410",
-                date: "Dec 15, 2026",
-                total: 24500,
-                status: "Delivered",
-            },
-        ],
-    },
-    {
-        id: 2,
-        name: "Sara Ahmed",
-        email: "sara@example.com",
-        phone: "+92 321 4567890",
-        city: "Lahore",
-        address: "Gulberg III, Lahore, Pakistan",
-        joined: "Nov 20, 2026",
-        status: "Active",
-        orders: [
-            {
-                id: "NOO-00710526",
-                date: "Dec 25, 2026",
-                total: 24750,
-                status: "Processing",
-            },
-            {
-                id: "NOO-00710320",
-                date: "Dec 05, 2026",
-                total: 16500,
-                status: "Delivered",
-            },
-            {
-                id: "NOO-00710210",
-                date: "Nov 25, 2026",
-                total: 19500,
-                status: "Delivered",
-            },
-        ],
-    },
-    {
-        id: 3,
-        name: "Usman Ali",
-        email: "usman@example.com",
-        phone: "+92 333 7654321",
-        city: "Islamabad",
-        address: "F-7, Islamabad, Pakistan",
-        joined: "Nov 15, 2026",
-        status: "Active",
-        orders: [
-            {
-                id: "NOO-00710527",
-                date: "Dec 24, 2026",
-                total: 16750,
-                status: "Processing",
-            },
-        ],
-    },
-    {
-        id: 4,
-        name: "Fatima Noor",
-        email: "fatima@example.com",
-        phone: "+92 345 1122334",
-        city: "Karachi",
-        address: "Clifton, Karachi, Pakistan",
-        joined: "Oct 18, 2026",
-        status: "Active",
-        orders: [
-            {
-                id: "NOO-00710528",
-                date: "Dec 23, 2026",
-                total: 19750,
-                status: "Shipped",
-            },
-            {
-                id: "NOO-00710190",
-                date: "Nov 12, 2026",
-                total: 22500,
-                status: "Delivered",
-            },
-        ],
-    },
-    {
-        id: 5,
-        name: "Bilal Hassan",
-        email: "bilal@example.com",
-        phone: "+92 312 9988776",
-        city: "Lahore",
-        address: "Johar Town, Lahore, Pakistan",
-        joined: "Sep 08, 2026",
-        status: "Inactive",
-        orders: [
-            {
-                id: "NOO-00710529",
-                date: "Dec 22, 2026",
-                total: 21250,
-                status: "Delivered",
-            },
-        ],
-    },
-];
+interface ApiCustomer {
+    id: string;
+    name: string;
+    email: string;
+    joinedAt: string;
+    phone: string | null;
+    city: string | null;
+    address: string | null;
+    ordersCount: number;
+    totalSpent: number;
+    lastOrderAt: string | null;
+}
+
+interface CustomersApiResponse {
+    success: boolean;
+    data: {
+        items: ApiCustomer[];
+        meta: {
+            total: number;
+            page: number;
+            limit: number;
+            totalPages: number;
+        };
+        summary: {
+            totalCustomers: number;
+            totalOrders: number;
+            totalSpent: number;
+            guestOrders: number;
+        };
+    };
+}
+
+interface CustomerDetailsApiResponse {
+    success: boolean;
+    data: {
+        id: string;
+        name: string;
+        email: string;
+        joinedAt: string;
+        phone: string | null;
+        city: string | null;
+        address: string | null;
+        ordersCount: number;
+        totalSpent: number;
+        orders: {
+            id: string;
+            total: number;
+            status: string;
+            createdAt: string;
+        }[];
+    };
+}
+
 
 function formatCurrency(amount: number) {
     return `Rs. ${amount.toLocaleString("en-PK")}`;
@@ -171,10 +110,78 @@ function getOrderStatusStyle(status: string) {
 }
 
 export default function CustomersPage() {
-    const [customers, setCustomers] = useState<Customer[]>(initialCustomers);
+    const [customers, setCustomers] = useState<Customer[]>([]);
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("All");
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+    const [isCustomerLoading, setIsCustomerLoading] = useState(false);
+
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        const fetchCustomers = async () => {
+            try {
+                setIsLoading(true);
+                setError("");
+
+                const token =
+                    localStorage.getItem("noore_admin_token") ||
+                    sessionStorage.getItem("noore_admin_token");
+
+                const response = await fetch(
+                    `${process.env.NEXT_PUBLIC_API_URL}/admin/customers?page=1&limit=100`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${token}`,
+                        },
+                    }
+                );
+
+                const result: CustomersApiResponse = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error("Failed to fetch customers.");
+                }
+
+                const mappedCustomers: Customer[] = result.data.items.map(
+                    (customer) => ({
+                        id: customer.id,
+                        name: customer.name,
+                        email: customer.email,
+                        phone: customer.phone || "N/A",
+                        city: customer.city || "N/A",
+                        address: customer.address || "N/A",
+                        joined: new Date(customer.joinedAt).toLocaleDateString(
+                            "en-US",
+                            {
+                                month: "short",
+                                day: "2-digit",
+                                year: "numeric",
+                            }
+                        ),
+                        status: "Active",
+                        ordersCount: customer.ordersCount,
+                        totalSpent: customer.totalSpent,
+                        orders: [],
+                    })
+                );
+
+                setCustomers(mappedCustomers);
+            } catch (err) {
+                console.error("Customers fetch error:", err);
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "Something went wrong."
+                );
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        fetchCustomers();
+    }, []);
 
     const filteredCustomers = useMemo(() => {
         return customers.filter((customer) => {
@@ -195,16 +202,12 @@ export default function CustomersPage() {
     }, [customers, search, statusFilter]);
 
     const totalOrders = customers.reduce(
-        (sum, customer) => sum + customer.orders.length,
+        (sum, customer) => sum + customer.ordersCount,
         0
     );
 
     const totalSpent = customers.reduce(
-        (sum, customer) =>
-            sum +
-            customer.orders
-                .filter((order) => order.status !== "Cancelled")
-                .reduce((orderSum, order) => orderSum + order.total, 0),
+        (sum, customer) => sum + customer.totalSpent,
         0
     );
 
@@ -213,7 +216,7 @@ export default function CustomersPage() {
     ).length;
 
     const updateCustomerStatus = (
-        customerId: number,
+        customerId: string,
         status: CustomerStatus
     ) => {
         setCustomers((prev) =>
@@ -231,8 +234,98 @@ export default function CustomersPage() {
         );
     };
 
+    const handleViewCustomer = async (customerId: string) => {
+        try {
+            setIsCustomerLoading(true);
+
+            const token =
+                localStorage.getItem("noore_admin_token") ||
+                sessionStorage.getItem("noore_admin_token");
+
+            const response = await fetch(
+                `${process.env.NEXT_PUBLIC_API_URL}/admin/customers/${customerId}`,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            );
+
+            const result: CustomerDetailsApiResponse = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error("Failed to fetch customer details.");
+            }
+
+            const customer = result.data;
+
+            const mappedCustomer: Customer = {
+                id: customer.id,
+                name: customer.name,
+                email: customer.email,
+                phone: customer.phone || "N/A",
+                city: customer.city || "N/A",
+                address: customer.address || "N/A",
+                joined: new Date(customer.joinedAt).toLocaleDateString(
+                    "en-US",
+                    {
+                        month: "short",
+                        day: "2-digit",
+                        year: "numeric",
+                    }
+                ),
+                status: "Active",
+                ordersCount: customer.ordersCount,
+                totalSpent: customer.totalSpent,
+                orders: customer.orders.map((order) => ({
+                    id: order.id,
+                    total: order.total,
+                    date: new Date(order.createdAt).toLocaleDateString(
+                        "en-US",
+                        {
+                            month: "short",
+                            day: "2-digit",
+                            year: "numeric",
+                        }
+                    ),
+                    status: (
+                        order.status.charAt(0).toUpperCase() +
+                        order.status.slice(1)
+                    ) as CustomerOrder["status"],
+                })),
+            };
+
+            setSelectedCustomer(mappedCustomer);
+        } catch (error) {
+            console.error("Customer details error:", error);
+            alert(
+                error instanceof Error
+                    ? error.message
+                    : "Something went wrong."
+            );
+        } finally {
+            setIsCustomerLoading(false);
+        }
+    };
+
     return (
         <div className="space-y-8">
+
+            {isCustomerLoading && (
+                <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[#171713]/40 backdrop-blur-sm">
+                    <div className="bg-white px-10 py-8 text-center shadow-xl">
+                        <div className="mx-auto h-9 w-9 animate-spin rounded-full border-[3px] border-[#e5dfd3] border-t-[#a17c45]" />
+
+                        <p className="mt-5 font-serif text-lg text-[#171713]">
+                            Loading Customer
+                        </p>
+
+                        <p className="mt-2 text-xs text-[#777064]">
+                            Fetching customer details...
+                        </p>
+                    </div>
+                </div>
+            )}
 
             {/* PAGE HEADER */}
             <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
@@ -365,10 +458,7 @@ export default function CustomersPage() {
 
                         <tbody>
                             {filteredCustomers.map((customer) => {
-                                const spent = customer.orders
-                                    .filter((order) => order.status !== "Cancelled")
-                                    .reduce((sum, order) => sum + order.total, 0);
-
+                                const spent = customer.totalSpent;
                                 return (
                                     <tr
                                         key={customer.id}
@@ -405,7 +495,7 @@ export default function CustomersPage() {
                                         </td>
 
                                         <td className="px-5 py-5 text-xs text-[#171713]">
-                                            {customer.orders.length}
+                                            {customer.ordersCount}
                                         </td>
 
                                         <td className="px-5 py-5 text-xs font-medium text-[#171713]">
@@ -414,11 +504,10 @@ export default function CustomersPage() {
 
                                         <td className="px-5 py-5">
                                             <span
-                                                className={`inline-block px-3 py-2 text-[10px] ${
-                                                    customer.status === "Active"
-                                                        ? "bg-green-50 text-green-700"
-                                                        : "bg-gray-100 text-gray-600"
-                                                }`}
+                                                className={`inline-block px-3 py-2 text-[10px] ${customer.status === "Active"
+                                                    ? "bg-green-50 text-green-700"
+                                                    : "bg-gray-100 text-gray-600"
+                                                    }`}
                                             >
                                                 {customer.status}
                                             </span>
@@ -426,7 +515,7 @@ export default function CustomersPage() {
 
                                         <td className="px-5 py-5">
                                             <button
-                                                onClick={() => setSelectedCustomer(customer)}
+                                                onClick={() => handleViewCustomer(customer.id)}
                                                 className="cursor-pointer flex items-center gap-2 text-xs text-[#a17c45] transition hover:text-[#171713]"
                                             >
                                                 <Eye size={15} />

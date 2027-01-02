@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     Wallet,
     ShoppingBag,
@@ -16,123 +16,171 @@ import {
     CalendarDays,
 } from "lucide-react";
 
-const monthlyRevenue = [
-    { month: "Jan", revenue: 42000, orders: 18 },
-    { month: "Feb", revenue: 55000, orders: 23 },
-    { month: "Mar", revenue: 48000, orders: 20 },
-    { month: "Apr", revenue: 72000, orders: 29 },
-    { month: "May", revenue: 65000, orders: 26 },
-    { month: "Jun", revenue: 85000, orders: 35 },
-    { month: "Jul", revenue: 78000, orders: 31 },
-    { month: "Aug", revenue: 95000, orders: 39 },
-    { month: "Sep", revenue: 88000, orders: 36 },
-    { month: "Oct", revenue: 110000, orders: 45 },
-    { month: "Nov", revenue: 102000, orders: 42 },
-    { month: "Dec", revenue: 125000, orders: 51 },
-];
-
-const recentOrders = [
-    {
-        id: "NOO-00710525",
-        customer: "Ahmed Khan",
-        date: "Dec 26, 2026",
-        amount: 18750,
-        status: "Pending",
-    },
-    {
-        id: "NOO-00710526",
-        customer: "Sara Ahmed",
-        date: "Dec 25, 2026",
-        amount: 24750,
-        status: "Confirmed",
-    },
-    {
-        id: "NOO-00710527",
-        customer: "Usman Ali",
-        date: "Dec 24, 2026",
-        amount: 16750,
-        status: "Processing",
-    },
-    {
-        id: "NOO-00710528",
-        customer: "Fatima Noor",
-        date: "Dec 23, 2026",
-        amount: 19750,
-        status: "Shipped",
-    },
-    {
-        id: "NOO-00710529",
-        customer: "Bilal Hassan",
-        date: "Dec 22, 2026",
-        amount: 21250,
-        status: "Delivered",
-    },
-];
-
-const topProducts = [
-    { name: "The Divine Names", category: "Asma ul Husna", sold: 42, revenue: 777000 },
-    { name: "Ayatul Kursi", category: "Quranic Verses", sold: 35, revenue: 857500 },
-    { name: "Bismillah", category: "Bismillah", sold: 28, revenue: 462000 },
-    { name: "Subhan Allah", category: "Asma ul Husna", sold: 21, revenue: 409500 },
-];
+interface DashboardData {
+    summary: {
+        totalRevenue: number;
+        totalOrders: number;
+        pendingOrders: number;
+        activeOrders: number;
+        processingOrders: number;
+        deliveredOrders: number;
+        cancelledOrders: number;
+        totalCustomers: number;
+        guestOrders: number;
+        totalProducts: number;
+        activeProducts: number;
+        lowStockProducts: number;
+    };
+    monthlyRevenue: {
+        key: string;
+        month: string;
+        year: number;
+        revenue: number;
+        orders: number;
+    }[];
+    recentOrders: {
+        id: string;
+        customerName: string;
+        customerEmail: string;
+        total: number;
+        status: string;
+        userId: string | null;
+        createdAt: string;
+    }[];
+    topProducts: unknown[];
+    lowStockList: unknown[];
+}
 
 const formatCurrency = (amount: number) =>
     `Rs. ${amount.toLocaleString("en-PK")}`;
 
 function statusStyle(status: string) {
     const styles: Record<string, string> = {
-        Pending: "bg-amber-50 text-amber-700",
-        Confirmed: "bg-blue-50 text-blue-700",
-        Processing: "bg-purple-50 text-purple-700",
-        Shipped: "bg-indigo-50 text-indigo-700",
-        Delivered: "bg-green-50 text-green-700",
+        pending: "bg-amber-50 text-amber-700",
+        confirmed: "bg-blue-50 text-blue-700",
+        processing: "bg-purple-50 text-purple-700",
+        shipped: "bg-indigo-50 text-indigo-700",
+        delivered: "bg-green-50 text-green-700",
+        cancelled: "bg-red-50 text-red-700",
     };
 
-    return styles[status] || "bg-gray-100 text-gray-600";
+    return styles[status.toLowerCase()] || "bg-gray-100 text-gray-600";
 }
 
 export default function DashboardPage() {
     const [period, setPeriod] = useState("12");
+    const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
-    const selectedData =
-        period === "6"
-            ? monthlyRevenue.slice(-6)
-            : period === "3"
-                ? monthlyRevenue.slice(-3)
-                : monthlyRevenue;
+    useEffect(() => {
+        const fetchDashboard = async () => {
+            try {
+                setLoading(true);
+                setError("");
 
-    const maxRevenue = Math.max(...selectedData.map((item) => item.revenue));
+                const token =
+                    localStorage.getItem("noore_admin_token") ||
+                    sessionStorage.getItem("noore_admin_token");
+
+                if (!token) {
+                    throw new Error("Authentication token not found. Please login again.");
+                }
+
+                const response = await fetch(
+                    `${process.env.NEXT_PUBLIC_API_URL}/admin/dashboard?months=${period}`,
+                    {
+                        method: "GET",
+                        headers: {
+                            Authorization: `Bearer ${token}`,
+                        },
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error(result.message || "Failed to load dashboard data.");
+                }
+
+                setDashboardData(result.data);
+            } catch (err) {
+                setError(
+                    err instanceof Error ? err.message : "Something went wrong."
+                );
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchDashboard();
+    }, [period]);
+
+    if (loading) {
+        return (
+            <div className="flex min-h-[400px] items-center justify-center">
+                <p className="text-xs tracking-widest text-[#a17c45]">
+                    LOADING DASHBOARD...
+                </p>
+            </div>
+        );
+    }
+
+    if (error || !dashboardData) {
+        return (
+            <div className="border border-[#e5dfd3] bg-white p-8">
+                <p className="text-sm text-red-600">
+                    {error || "Dashboard data could not be loaded."}
+                </p>
+                <button
+                    onClick={() => setPeriod((current) => current)}
+                    className="mt-4 text-xs text-[#a17c45] underline"
+                >
+                    Retry
+                </button>
+            </div>
+        );
+    }
+
+    const { summary } = dashboardData;
+
+    const selectedData = dashboardData.monthlyRevenue;
+
+    const maxRevenue = Math.max(
+        ...selectedData.map((item) => item.revenue),
+        1
+    );
 
     const stats = [
         {
             title: "Total Revenue",
-            value: "Rs. 125,000",
-            change: "+12.8%",
+            value: formatCurrency(summary.totalRevenue),
+            change: `${summary.pendingOrders} pending orders`,
             positive: true,
             icon: Wallet,
-            note: "Compared to last month",
+            note: "Revenue overview",
         },
         {
             title: "Total Orders",
-            value: "128",
-            change: "+8.2%",
+            value: summary.totalOrders.toString(),
+            change: `${summary.activeOrders} active orders`,
             positive: true,
             icon: ShoppingBag,
-            note: "Compared to last month",
+            note: "Order overview",
         },
         {
             title: "Total Customers",
-            value: "86",
-            change: "+5.4%",
+            value: summary.totalCustomers.toString(),
+            change: `${summary.guestOrders} guest orders`,
             positive: true,
             icon: Users,
-            note: "Compared to last month",
+            note: "Customer overview",
         },
         {
             title: "Total Products",
-            value: "24",
-            change: "3 low stock",
-            positive: false,
+            value: summary.totalProducts.toString(),
+            change: `${summary.lowStockProducts} low stock`,
+            positive: summary.lowStockProducts === 0,
             icon: Package,
             note: "Inventory overview",
         },
@@ -159,7 +207,11 @@ export default function DashboardPage() {
 
                 <div className="flex items-center gap-2 border border-[#e5dfd3] bg-white px-4 py-3 text-xs text-[#777064]">
                     <CalendarDays size={15} className="text-[#a17c45]" />
-                    December 2026
+                    {new Date().toLocaleDateString("en-US", {
+                        month: "long",
+                        day: "numeric",
+                        year: "numeric",
+                    })}
                 </div>
             </div>
 
@@ -315,7 +367,7 @@ export default function DashboardPage() {
                             </thead>
 
                             <tbody>
-                                {recentOrders.map((order) => (
+                                {dashboardData.recentOrders.map((order) => (
                                     <tr
                                         key={order.id}
                                         className="border-b border-[#eee9df]"
@@ -325,11 +377,19 @@ export default function DashboardPage() {
                                         </td>
 
                                         <td className="px-5 py-4 text-xs text-[#777064]">
-                                            {order.customer}
+                                            {order.customerName}
+                                        </td>
+
+                                        <td className="px-5 py-4 text-xs text-[#777064]">
+                                            {new Date(order.createdAt).toLocaleDateString("en-PK", {
+                                                day: "numeric",
+                                                month: "short",
+                                                year: "numeric",
+                                            })}
                                         </td>
 
                                         <td className="px-5 py-4 text-xs text-[#171713]">
-                                            {formatCurrency(order.amount)}
+                                            {formatCurrency(order.total)}
                                         </td>
 
                                         <td className="px-5 py-4">
@@ -357,44 +417,19 @@ export default function DashboardPage() {
                     </div>
 
                     <div className="divide-y divide-[#eee9df]">
-                        {topProducts.map((product, index) => (
-                            <div key={product.name} className="p-5">
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="flex items-start gap-3">
-                                        <span className="font-serif text-xl text-[#c3a16b]">
-                                            0{index + 1}
-                                        </span>
-
-                                        <div>
-                                            <p className="text-sm text-[#171713]">
-                                                {product.name}
-                                            </p>
-                                            <p className="mt-1 text-[10px] text-[#999080]">
-                                                {product.category}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div className="text-right">
-                                        <p className="text-xs font-medium text-[#171713]">
-                                            {product.sold} sold
-                                        </p>
-                                        <p className="mt-1 text-[10px] text-[#a17c45]">
-                                            {formatCurrency(product.revenue)}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="mt-4 h-1.5 bg-[#eee9df]">
-                                    <div
-                                        className="h-full bg-[#c3a16b]"
-                                        style={{
-                                            width: `${(product.sold / topProducts[0].sold) * 100}%`,
-                                        }}
-                                    />
-                                </div>
+                        {dashboardData.topProducts.length === 0 ? (
+                            <div className="p-8 text-center">
+                                <p className="text-sm text-[#777064]">
+                                    No product sales data available yet.
+                                </p>
                             </div>
-                        ))}
+                        ) : (
+                            <div className="p-5">
+                                <p className="text-xs text-[#777064]">
+                                    Product sales data is available.
+                                </p>
+                            </div>
+                        )}
                     </div>
                 </div>
 

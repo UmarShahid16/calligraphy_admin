@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
     Eye,
@@ -13,6 +14,11 @@ import {
 } from "lucide-react";
 
 export default function LoginPage() {
+
+    const router = useRouter();
+
+    const [loading, setLoading] = useState(false);
+
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
@@ -24,7 +30,7 @@ export default function LoginPage() {
 
     const [message, setMessage] = useState("");
 
-    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
 
         const newErrors = {
@@ -47,10 +53,57 @@ export default function LoginPage() {
 
         if (newErrors.email || newErrors.password) return;
 
-        // Backend authentication will be integrated later.
-        setMessage(
-            "Login API is not connected yet. Authentication will be enabled after backend integration."
-        );
+        try {
+            setLoading(true);
+
+            const response = await fetch(
+                `${process.env.NEXT_PUBLIC_API_URL}/auth/login`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        email: email.trim().toLowerCase(),
+                        password,
+                    }),
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.message || "Login failed");
+            }
+
+            const { token, user } = result.data;
+
+            if (user.role !== "admin") {
+                throw new Error("Access denied. Admin account required.");
+            }
+
+            // Clear any previous session
+            localStorage.removeItem("noore_admin_token");
+            sessionStorage.removeItem("noore_admin_token");
+
+            // Remember me controls token persistence
+            if (rememberMe) {
+                localStorage.setItem("noore_admin_token", token);
+            } else {
+                sessionStorage.setItem("noore_admin_token", token);
+            }
+
+            router.push("/dashboard");
+
+        } catch (error) {
+            setMessage(
+                error instanceof Error
+                    ? error.message
+                    : "Something went wrong. Please try again."
+            );
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (
@@ -141,11 +194,10 @@ export default function LoginPage() {
                                 Email Address *
                             </label>
 
-                            <div className={`flex items-center border bg-white transition focus-within:border-[#a17c45] ${
-                                errors.email
+                            <div className={`flex items-center border bg-white transition focus-within:border-[#a17c45] ${errors.email
                                     ? "border-red-500"
                                     : "border-[#d9d0bf]"
-                            }`}>
+                                }`}>
                                 <Mail
                                     size={17}
                                     className="ml-4 shrink-0 text-[#a17c45]"
@@ -180,11 +232,10 @@ export default function LoginPage() {
                                 Password *
                             </label>
 
-                            <div className={`flex items-center border bg-white transition focus-within:border-[#a17c45] ${
-                                errors.password
+                            <div className={`flex items-center border bg-white transition focus-within:border-[#a17c45] ${errors.password
                                     ? "border-red-500"
                                     : "border-[#d9d0bf]"
-                            }`}>
+                                }`}>
                                 <LockKeyhole
                                     size={17}
                                     className="ml-4 shrink-0 text-[#a17c45]"
@@ -258,14 +309,17 @@ export default function LoginPage() {
                         {/* SIGN IN */}
                         <button
                             type="submit"
-                            className="group flex w-full items-center justify-center gap-3 bg-[#171713] px-6 py-5 text-[10px] uppercase tracking-[0.25em] text-white transition hover:bg-[#c3a16b] hover:text-[#171713]"
+                            disabled={loading}
+                            className="group flex w-full items-center justify-center gap-3 bg-[#171713] px-6 py-5 text-[10px] uppercase tracking-[0.25em] text-white transition hover:bg-[#c3a16b] hover:text-[#171713] disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                            Sign In
+                            {loading ? "Signing In..." : "Sign In"}
 
-                            <ArrowRight
-                                size={16}
-                                className="transition-transform group-hover:translate-x-1"
-                            />
+                            {!loading && (
+                                <ArrowRight
+                                    size={16}
+                                    className="transition-transform group-hover:translate-x-1"
+                                />
+                            )}
                         </button>
 
                     </form>

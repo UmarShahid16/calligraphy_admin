@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
     Search,
     SlidersHorizontal,
@@ -32,7 +32,7 @@ type PaymentStatus =
     | "Refunded";
 
 interface OrderItem {
-    id: number;
+    id: string;
     name: string;
     quantity: number;
     price: number;
@@ -51,7 +51,86 @@ interface Order {
     city: string;
     address: string;
     items: OrderItem[];
+    receiptUrl?: string | null;
+    paymentRejectionReason?: string | null;
+
 }
+
+interface ApiOrder {
+    id: string;
+    customerName: string;
+    customerEmail: string | null;
+    phone: string;
+    address: string;
+    city: string;
+    total: number;
+    status: string;
+    paymentMethod: string;
+    paymentStatus: string;
+    createdAt: string;
+    receiptUrl: string | null;
+    paymentRejectionReason: string | null;
+    items: {
+        id: string;
+        productId: string;
+        name: string;
+        price: number;
+        quantity: number;
+    }[];
+}
+
+interface OrdersApiResponse {
+    success: boolean;
+    data: {
+        items: ApiOrder[];
+        meta: {
+            total: number;
+            page: number;
+            limit: number;
+            pages: number;
+        };
+    };
+}
+
+const mapApiOrder = (item: ApiOrder): Order => ({
+    id: item.id,
+    customer: item.customerName,
+    email: item.customerEmail || "N/A",
+    phone: item.phone,
+    date: new Date(item.createdAt).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+    }),
+    total: item.total,
+    paymentMethod: item.paymentMethod.toLowerCase().includes("bank")
+        ? "Bank Transfer"
+        : item.paymentMethod.toLowerCase() === "cod"
+            ? "COD"
+            : "Online",
+    paymentStatus:
+        item.paymentStatus === "paid"
+            ? "Paid"
+            : item.paymentStatus === "rejected"
+                ? "Failed"
+                : item.paymentMethod.toLowerCase().includes("bank") &&
+                    item.receiptUrl
+                    ? "Awaiting Verification"
+                    : "Pending",
+    status: (
+        item.status.charAt(0).toUpperCase() + item.status.slice(1)
+    ) as OrderStatus,
+    receiptUrl: item.receiptUrl,
+    paymentRejectionReason: item.paymentRejectionReason,
+    city: item.city,
+    address: item.address,
+    items: item.items.map((orderItem) => ({
+        id: orderItem.id,
+        name: orderItem.name,
+        quantity: orderItem.quantity,
+        price: orderItem.price,
+    })),
+});
 
 const initialOrders: Order[] = [
     {
@@ -68,7 +147,7 @@ const initialOrders: Order[] = [
         address: "DHA Phase 6, Karachi, Pakistan",
         items: [
             {
-                id: 1,
+                id: "1",
                 name: "The Divine Names",
                 quantity: 1,
                 price: 18500,
@@ -89,7 +168,7 @@ const initialOrders: Order[] = [
         address: "Gulberg III, Lahore, Pakistan",
         items: [
             {
-                id: 2,
+                id: "2",
                 name: "Ayatul Kursi",
                 quantity: 1,
                 price: 24500,
@@ -110,7 +189,7 @@ const initialOrders: Order[] = [
         address: "F-7, Islamabad, Pakistan",
         items: [
             {
-                id: 3,
+                id: "3",
                 name: "Bismillah",
                 quantity: 1,
                 price: 16500,
@@ -131,7 +210,7 @@ const initialOrders: Order[] = [
         address: "Clifton, Karachi, Pakistan",
         items: [
             {
-                id: 4,
+                id: "4",
                 name: "Subhan Allah",
                 quantity: 1,
                 price: 19500,
@@ -152,7 +231,7 @@ const initialOrders: Order[] = [
         address: "Johar Town, Lahore, Pakistan",
         items: [
             {
-                id: 5,
+                id: "5",
                 name: "Alhamdulillah",
                 quantity: 1,
                 price: 21000,
@@ -205,7 +284,9 @@ function statusStyle(status: string) {
 }
 
 export default function OrdersPage() {
-    const [orders, setOrders] = useState<Order[]>(initialOrders);
+    const [orders, setOrders] = useState<Order[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("All");
     const [paymentFilter, setPaymentFilter] = useState("All");
@@ -219,6 +300,51 @@ export default function OrdersPage() {
         danger?: boolean;
         onConfirm: () => void;
     } | null>(null);
+
+
+    useEffect(() => {
+        const fetchOrders = async () => {
+            try {
+                setLoading(true);
+                setError("");
+
+                const token =
+                    localStorage.getItem("noore_admin_token") ||
+                    sessionStorage.getItem("noore_admin_token");
+
+                if (!token) {
+                    throw new Error("Admin authentication token not found.");
+                }
+
+                const response = await fetch(
+                    `${process.env.NEXT_PUBLIC_API_URL}/orders?page=1&limit=10`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${token}`,
+                        },
+                    }
+                );
+
+                const result: OrdersApiResponse = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error("Failed to fetch orders.");
+                }
+
+                setOrders(result.data.items.map(mapApiOrder));
+            } catch (err) {
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "Something went wrong while fetching orders."
+                );
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchOrders();
+    }, []);
 
     const filteredOrders = useMemo(() => {
         return orders.filter((order) => {
@@ -237,6 +363,8 @@ export default function OrdersPage() {
             return searchMatch && statusMatch && paymentMatch;
         });
     }, [orders, search, statusFilter, paymentFilter]);
+
+
 
     const updateOrderStatus = (
         orderId: string,
@@ -274,23 +402,65 @@ export default function OrdersPage() {
             message: `Are you sure you want to change order ${orderId} from ${currentOrder.status} to ${status}?`,
             confirmText: "Confirm Update",
             danger: status === "Cancelled",
-            onConfirm: () => {
-                setOrders((prev) =>
-                    prev.map((order) =>
-                        order.id === orderId
-                            ? { ...order, status }
-                            : order
-                    )
-                );
 
-                setSelectedOrder((prev) =>
-                    prev?.id === orderId
-                        ? { ...prev, status }
-                        : prev
-                );
+            onConfirm: async () => {
+                try {
+                    const token =
+                        localStorage.getItem("noore_admin_token") ||
+                        sessionStorage.getItem("noore_admin_token");
+
+                    if (!token) {
+                        throw new Error("Admin authentication token not found.");
+                    }
+
+                    const response = await fetch(
+                        `${process.env.NEXT_PUBLIC_API_URL}/orders/${orderId}/status`,
+                        {
+                            method: "PATCH",
+                            headers: {
+                                "Content-Type": "application/json",
+                                Authorization: `Bearer ${token}`,
+                            },
+                            body: JSON.stringify({
+                                status: status.toLowerCase(),
+                            }),
+                        }
+                    );
+
+                    const result = await response.json();
+
+                    if (!response.ok || !result.success) {
+                        throw new Error(
+                            result.message || "Failed to update order status."
+                        );
+                    }
+
+                    setOrders((prev) =>
+                        prev.map((order) =>
+                            order.id === orderId
+                                ? { ...order, status }
+                                : order
+                        )
+                    );
+
+                    setSelectedOrder((prev) =>
+                        prev?.id === orderId
+                            ? { ...prev, status }
+                            : prev
+                    );
+
+                    window.alert("Order status updated successfully.");
+                } catch (err) {
+                    window.alert(
+                        err instanceof Error
+                            ? err.message
+                            : "Something went wrong while updating order status."
+                    );
+                }
             },
         });
     };
+
 
     const updatePaymentStatus = (
         orderId: string,
@@ -311,6 +481,7 @@ export default function OrdersPage() {
         );
     };
 
+
     const handlePaymentVerification = (
         order: Order,
         approved: boolean
@@ -328,14 +499,64 @@ export default function OrdersPage() {
                 ? "Yes, Approve Payment"
                 : "Yes, Reject Payment",
             danger: !approved,
-            onConfirm: () => {
-                updatePaymentStatus(
-                    order.id,
-                    approved ? "Paid" : "Failed"
-                );
+
+            onConfirm: async () => {
+                try {
+                    const token =
+                        localStorage.getItem("noore_admin_token") ||
+                        sessionStorage.getItem("noore_admin_token");
+
+                    if (!token) {
+                        throw new Error("Admin authentication token not found.");
+                    }
+
+                    const response = await fetch(
+                        `${process.env.NEXT_PUBLIC_API_URL}/orders/${order.id}/payment`,
+                        {
+                            method: "PATCH",
+                            headers: {
+                                "Content-Type": "application/json",
+                                Authorization: `Bearer ${token}`,
+                            },
+                            body: JSON.stringify({
+                                approved,
+                                ...(!approved && {
+                                    reason: "Payment receipt could not be verified",
+                                }),
+                            }),
+                        }
+                    );
+
+                    const result = await response.json();
+
+                    if (!response.ok || !result.success) {
+                        throw new Error(
+                            result.message || "Payment update failed."
+                        );
+                    }
+
+                    updatePaymentStatus(
+                        order.id,
+                        approved ? "Paid" : "Failed"
+                    );
+
+                    window.alert(
+                        approved
+                            ? "Payment verified successfully."
+                            : "Payment rejected successfully."
+                    );
+
+                } catch (error) {
+                    window.alert(
+                        error instanceof Error
+                            ? error.message
+                            : "Something went wrong."
+                    );
+                }
             },
         });
     };
+
 
     const totalRevenue = orders
         .filter((order) => order.paymentStatus === "Paid")
@@ -719,25 +940,31 @@ export default function OrdersPage() {
                             </h3>
 
                             <div className="mt-4 space-y-3">
-                                {selectedOrder.items.map((item) => (
-                                    <div
-                                        key={item.id}
-                                        className="flex items-center justify-between border-b border-[#d9d0bf] pb-3"
-                                    >
-                                        <div>
+                                {selectedOrder.items.length > 0 ? (
+                                    selectedOrder.items.map((item) => (
+                                        <div
+                                            key={item.id}
+                                            className="flex items-center justify-between border-b border-[#d9d0bf] pb-3"
+                                        >
+                                            <div>
+                                                <p className="text-sm text-[#171713]">
+                                                    {item.name}
+                                                </p>
+                                                <p className="mt-1 text-xs text-[#777064]">
+                                                    Quantity: {item.quantity}
+                                                </p>
+                                            </div>
+
                                             <p className="text-sm text-[#171713]">
-                                                {item.name}
-                                            </p>
-                                            <p className="mt-1 text-xs text-[#777064]">
-                                                Quantity: {item.quantity}
+                                                Rs. {(item.price * item.quantity).toLocaleString("en-PK")}
                                             </p>
                                         </div>
-
-                                        <p className="text-sm text-[#171713]">
-                                            Rs. {(item.price * item.quantity).toLocaleString("en-PK")}
-                                        </p>
-                                    </div>
-                                ))}
+                                    ))
+                                ) : (
+                                    <p className="border border-[#d9d0bf] bg-white p-4 text-xs text-[#777064]">
+                                        No product items are available for this order.
+                                    </p>
+                                )}
                             </div>
 
                             <div className="mt-5 flex justify-between">
@@ -772,6 +999,37 @@ export default function OrdersPage() {
                                     >
                                         {selectedOrder.paymentStatus}
                                     </span>
+
+                                    {selectedOrder.receiptUrl ? (
+                                        <div className="mt-5 border border-[#e5dfd3] bg-[#faf8f3] p-4">
+                                            <p className="text-xs font-medium text-[#171713]">
+                                                Payment receipt uploaded
+                                            </p>
+
+                                            <p className="mt-2 text-xs text-[#777064]">
+                                                Customer has submitted payment proof.
+                                            </p>
+
+                                            <a
+                                                href={selectedOrder.receiptUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="mt-4 inline-block bg-[#171713] px-5 py-3 text-[10px] uppercase tracking-wider text-white transition hover:bg-[#a17c45]"
+                                            >
+                                                View Payment Receipt ↗
+                                            </a>
+                                        </div>
+                                    ) : (
+                                        <div className="mt-5 border border-[#e5dfd3] bg-[#faf8f3] p-4">
+                                            <p className="text-xs font-medium text-[#171713]">
+                                                No payment receipt uploaded
+                                            </p>
+
+                                            <p className="mt-2 text-xs leading-5 text-[#777064]">
+                                                Customer has not submitted payment proof yet.
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {selectedOrder.paymentStatus === "Awaiting Verification" ? (

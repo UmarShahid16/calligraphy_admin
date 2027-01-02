@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Bell, Menu, Settings, LogOut } from "lucide-react";
 
@@ -10,6 +11,9 @@ interface HeaderProps {
 }
 
 export default function Header({ onMenuClick }: HeaderProps) {
+
+    const router = useRouter();
+
     const [showNotifications, setShowNotifications] = useState(false);
     const [showProfile, setShowProfile] = useState(false);
 
@@ -21,6 +25,15 @@ export default function Header({ onMenuClick }: HeaderProps) {
     const toggleProfile = () => {
         setShowProfile((prev) => !prev);
         setShowNotifications(false);
+    };
+
+    const handleLogout = () => {
+        localStorage.removeItem("noore_admin_token");
+        sessionStorage.removeItem("noore_admin_token");
+
+        setShowProfile(false);
+
+        router.replace("/login");
     };
 
     return (
@@ -130,14 +143,14 @@ export default function Header({ onMenuClick }: HeaderProps) {
                                 Account Settings
                             </Link>
 
-                            <Link
-                                href="/login"
-                                onClick={() => setShowProfile(false)}
-                                className="flex items-center gap-3 px-4 py-3 text-sm text-red-700 hover:bg-red-50"
+                            <button
+                                type="button"
+                                onClick={handleLogout}
+                                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-red-700 hover:bg-red-50"
                             >
                                 <LogOut size={16} />
                                 Logout
-                            </Link>
+                            </button>
                         </div>
                     )}
                 </div>
